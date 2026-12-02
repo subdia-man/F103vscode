@@ -11,8 +11,10 @@
 
 #define ST7789_RES_PIN GPIO_PIN_0
 #define ST7789_DC_PIN GPIO_PIN_1
-#define ST7789_CS_PIN GPIO_PIN_3
+#define ST7789_CS_PIN GPIO_PIN_15
 #define ST7789_PORT GPIOB
+#define ST7789_CS_PORT GPIOA
+#define BIGDATA_TX_BUFFER_SIZE 512
 
 // Display size
 constexpr uint16_t ST7789_WIDTH = 320;
@@ -57,6 +59,12 @@ struct ST7789_Font_t {
     uint8_t CHAR_HEIGHT = 16;
 };
 
+// Transmit data types
+typedef enum TxDataType {
+    Data,
+    Command
+};
+
 class ST7789vLcdDriver {
 
 public:
@@ -78,11 +86,12 @@ public:
 private:
 	ST7789_Font_t _font;
 	ST7789_Colors_t _colors;
+    uint8_t _bigDataTxBuffer[BIGDATA_TX_BUFFER_SIZE];
 	void LcdReset();
 	void WriteCommand(uint8_t cmd);
-	void WriteData(uint8_t data);
 	void WriteData8(uint8_t data);
 	void WriteData16(uint16_t data);
+    void TransmitCommandOrData(uint8_t data, TxDataType dataType, uint16_t size);
 };
 
 

@@ -34,7 +34,7 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
 		case LcdOutState::Deinitted:
 		break;
 		case LcdOutState::SystemLoad:
-			DrawScreenViewSystemInit();
+ 			DrawScreenViewSystemInit();
 		break;
 		case LcdOutState::FilesView:
 			DrawScreenViewFiles();

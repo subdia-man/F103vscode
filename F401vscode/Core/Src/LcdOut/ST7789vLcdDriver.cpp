@@ -1,4 +1,5 @@
 
+#include <cstring>
 #include "ST7789vLcdDriver.hpp"
 
 #if (_ST7789_LCD_USE_FREERTOS == 1)
@@ -23,15 +24,37 @@ void ST7789vLcdDriver::FillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, 
     uint32_t pixel_count = static_cast<uint32_t>(w) * h;
     uint8_t color_buffer[2] = {static_cast<uint8_t>((color >> 8) & 0xFF), 
                                static_cast<uint8_t>(color & 0xFF)};
-    
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
-    
-    for (uint32_t i = 0; i < pixel_count; i++) {
-        HAL_SPI_Transmit(&hspi1, color_buffer, 2, ST7789_Config::SPI_TIMEOUT);
+
+    uint16_t iterations = pixel_count / BIGDATA_TX_BUFFER_SIZE * 2;
+    if (pixel_count % BIGDATA_TX_BUFFER_SIZE) {
+        iterations++;
     }
-    
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+
+    uint8_t* bPtr = _bigDataTxBuffer;
+    for (x = 0; x < BIGDATA_TX_BUFFER_SIZE / 2; x++) {
+        memcpy(bPtr, color_buffer, 2);
+        bPtr += 2;
+    }
+
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1
+    uint16_t dataToTransmit = 0;
+    for (uint16_t i = 0; i < iterations; i++) {
+        if (pixel_count >= BIGDATA_TX_BUFFER_SIZE / 2) {
+            dataToTransmit = BIGDATA_TX_BUFFER_SIZE;
+        } else if (pixel_count < BIGDATA_TX_BUFFER_SIZE / 2) {
+            dataToTransmit = pixel_count;
+        }
+        HAL_SPI_Transmit_DMA(&hspi1, _bigDataTxBuffer, dataToTransmit);
+        //LcdDelay(1);
+        uint16_t d = 4000;
+        while (d > 0) {
+            d--;
+        }
+        pixel_count -= BIGDATA_TX_BUFFER_SIZE / 2;
+        
+    }
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
     return;
 }
 
@@ -244,30 +267,41 @@ void ST7789vLcdDriver::LcdReset() {
 }
 
 void ST7789vLcdDriver::WriteCommand(uint8_t cmd) {
-	HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
+	HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
 	HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_RESET); // DC = 0 для команды
-    HAL_SPI_Transmit(&hspi1, &cmd, 1, 10);
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
-	return;
-}
-
-void ST7789vLcdDriver::WriteData(uint8_t data) {
+    HAL_SPI_Transmit_DMA(&hspi1, &cmd, 1);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    //TransmitCommandOrData(cmd, TxDataType::Command, 1);
 	return;
 }
 
 void ST7789vLcdDriver::WriteData8(uint8_t data) {
-	HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
+	HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
 	HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
-    HAL_SPI_Transmit(&hspi1, &data, 1, 10);
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    HAL_SPI_Transmit_DMA(&hspi1, &data, 1);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    //TransmitCommandOrData(data, TxDataType::Data, 1);
 	return;
 }
 
 void ST7789vLcdDriver::WriteData16(uint16_t data) {
     uint8_t buffer[2] = {static_cast<uint8_t>((data >> 8) & 0xFF), 
                          static_cast<uint8_t>(data & 0xFF)};
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
     HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
-    HAL_SPI_Transmit(&hspi1, buffer, 2, 10);
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    HAL_SPI_Transmit_DMA(&hspi1, buffer, 2);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    //TransmitCommandOrData(data, TxDataType::Data, 2);
+}
+
+void ST7789vLcdDriver::TransmitCommandOrData(uint8_t data, TxDataType dataType, uint16_t size) {
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);   // CS = 0
+    if (dataType == TxDataType::Data) {
+        HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
+    } else if (dataType == TxDataType::Command) {
+        HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_RESET); // DC = 0 для команды
+    }
+    HAL_SPI_Transmit_DMA(&hspi1, &data, size);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
+    return;
 }

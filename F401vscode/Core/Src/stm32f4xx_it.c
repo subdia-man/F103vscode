@@ -56,8 +56,9 @@
 
 /* External variables --------------------------------------------------------*/
 extern PCD_HandleTypeDef hpcd_USB_OTG_FS;
+extern DMA_HandleTypeDef hdma_spi1_tx;
 extern TIM_HandleTypeDef htim1;
-
+void DMA2_Stream3_IRQHandler(void);
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
