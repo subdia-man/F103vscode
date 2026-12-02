@@ -111,16 +111,16 @@ uint8_t ButtonControl::Scan() {
 uint8_t ButtonControl::ScanColumnOne() {
 	uint8_t key = 0;
 	HAL_GPIO_WritePin(Column_Port, C1_Pin, PIN_RESET);
-    	if (HAL_GPIO_ReadPin(Row_Port, R1_Pin) == GPIO_PIN_RESET) {
+    	if (HAL_GPIO_ReadPin(Row_Port_1, R1_Pin) == GPIO_PIN_RESET) {
     		key = 1;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R2_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_1, R2_Pin) == GPIO_PIN_RESET) {
     		key = 4;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R3_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R3_Pin) == GPIO_PIN_RESET) {
     		key = 7;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R4_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R4_Pin) == GPIO_PIN_RESET) {
     		key = 71;
     	}
     HAL_GPIO_WritePin(Column_Port, C1_Pin, PIN_SET);
@@ -131,16 +131,16 @@ uint8_t ButtonControl::ScanColumnOne() {
 uint8_t ButtonControl::ScanColumnTwo() {
 	uint8_t key = 0;
 	HAL_GPIO_WritePin(Column_Port, C2_Pin, PIN_RESET);
-    	if (HAL_GPIO_ReadPin(Row_Port, R1_Pin) == GPIO_PIN_RESET) {
+    	if (HAL_GPIO_ReadPin(Row_Port_1, R1_Pin) == GPIO_PIN_RESET) {
     		key = 2;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R2_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_1, R2_Pin) == GPIO_PIN_RESET) {
     		key = 5;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R3_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R3_Pin) == GPIO_PIN_RESET) {
     		key = 8;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R4_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R4_Pin) == GPIO_PIN_RESET) {
     		key = 10;
     	}
     HAL_GPIO_WritePin(Column_Port, C2_Pin, PIN_SET);
@@ -151,16 +151,16 @@ uint8_t ButtonControl::ScanColumnTwo() {
 uint8_t ButtonControl::ScanColumnThree() {
 	uint8_t key = 0;
 	HAL_GPIO_WritePin(Column_Port, C3_Pin, PIN_RESET);
-    	if (HAL_GPIO_ReadPin(Row_Port, R1_Pin) == GPIO_PIN_RESET) {
+    	if (HAL_GPIO_ReadPin(Row_Port_1, R1_Pin) == GPIO_PIN_RESET) {
     		key = 3;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R2_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_1, R2_Pin) == GPIO_PIN_RESET) {
     		key = 6;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R3_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R3_Pin) == GPIO_PIN_RESET) {
     		key = 9;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R4_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R4_Pin) == GPIO_PIN_RESET) {
     		key = 91;
     	}
     HAL_GPIO_WritePin(Column_Port, C3_Pin, PIN_SET);
@@ -171,16 +171,16 @@ uint8_t ButtonControl::ScanColumnThree() {
 uint8_t ButtonControl::ScanColumnFour() {
 	uint8_t key = 0;
 	HAL_GPIO_WritePin(Column_Port, C4_Pin, PIN_RESET);
-    	if (HAL_GPIO_ReadPin(Row_Port, R1_Pin) == GPIO_PIN_RESET) {
+    	if (HAL_GPIO_ReadPin(Row_Port_1, R1_Pin) == GPIO_PIN_RESET) {
     		key = 11;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R2_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_1, R2_Pin) == GPIO_PIN_RESET) {
     		key = 21;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R3_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R3_Pin) == GPIO_PIN_RESET) {
     		key = 31;
     	}
-    	else if (HAL_GPIO_ReadPin(Row_Port, R4_Pin) == GPIO_PIN_RESET) {
+    	else if (HAL_GPIO_ReadPin(Row_Port_2, R4_Pin) == GPIO_PIN_RESET) {
     		key = 41;
     	}
     HAL_GPIO_WritePin(Column_Port, C4_Pin, PIN_SET);
