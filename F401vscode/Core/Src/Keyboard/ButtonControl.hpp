@@ -14,11 +14,12 @@
 #define C4_Pin 		GPIO_PIN_4  	// PA4 - output - pin5 - C4 Column4 (Keys A, B, C, D)
 #define Column_Port GPIOA
 
-#define R1_Pin 		GPIO_PIN_4  	// PB4 - input - pin6 - R1 Row1 (Keys 1, 2, 3, A)
-#define R2_Pin 		GPIO_PIN_5  	// PB5 - input - pin7 - R2 Row2 (Keys 4, 5, 6, B)
-#define R3_Pin 		GPIO_PIN_6  	// PB6 - input - pin8 - R3 Row3 (Keys 7, 8, 9, C)
-#define R4_Pin 		GPIO_PIN_7  	// PB7 - input - pin9 - R4 Row4 (Keys *, 0, #, D)
-#define Row_Port 	GPIOB
+#define R1_Pin 		GPIO_PIN_8  	// PB8 - input - pin6 - R1 Row1 (Keys 1, 2, 3, A)
+#define R2_Pin 		GPIO_PIN_9  	// PB9 - input - pin7 - R2 Row2 (Keys 4, 5, 6, B)
+#define R3_Pin 		GPIO_PIN_14  	// PC14 - input - pin8 - R3 Row3 (Keys 7, 8, 9, C)
+#define R4_Pin 		GPIO_PIN_15  	// PC15 - input - pin9 - R4 Row4 (Keys *, 0, #, D)
+#define Row_Port_1 	GPIOB
+#define Row_Port_2 	GPIOC
 
 #define PIN_SET 	GPIO_PIN_SET 
 #define PIN_RESET 	GPIO_PIN_RESET
