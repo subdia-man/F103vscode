@@ -100,6 +100,7 @@ Core/Src/LcdOut/LcdExplorer.cpp \
 Core/Src/LcdOut/ST7789vLcdDriver.cpp \
 Core/Src/LcdOut/font8x16.cpp \
 Core/Src/LcdOut/ButtonDrawerAnimator.cpp \
+Core/Src/OBDII/MCP2515CAN.cpp\
 libs/alglib/src/diffequations.cpp \
 libs/alglib/src/alglibmisc.cpp \
 libs/alglib/src/ap.cpp \
@@ -197,6 +198,7 @@ CPP_INCLUDES =  \
 -ICore/Inc \
 -ICore/Src/CDCExchangeProtocol \
 -ICore/Src/CfgFileStorageRoutines\
+-ICore/Src/OBDII\
 -IUSB_DEVICE/App \
 -IUSB_DEVICE/Target \
 -IDrivers/STM32F4xx_HAL_Driver/Inc \

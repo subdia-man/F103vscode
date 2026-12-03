@@ -30,6 +30,7 @@
 #include "ButtonDrawerAnimator.hpp"
 #include "NoFsStorage.hpp"
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
+#include "MCP2515CAN.hpp"
 
 /* USER CODE END Includes */
 
@@ -60,6 +61,7 @@ osThreadId cdcTxRxTaskHandle;
 osThreadId cdcProcessTaskHandle;
 osThreadId lcdProcessTaskHandle;
 osThreadId kbdProcessTaskHandle;
+osThreadId canProcessTaskHandle;
 
 SemaphoreHandle_t xLcdSemaphore = NULL;
 
@@ -74,6 +76,7 @@ NoFsStorage _noFsStorage;
 FileUIDGenerator _fileUidGenerator;
 ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _ButtonDrawerAnimator);
+MCP2515CAN _mcp2515Can;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -90,6 +93,7 @@ void StartCdcTxRxTask(void const * argument);
 void StartCdcProcessTask(void const * argument);
 void StartLcdProcessTask(void const * argument);
 void StartKeyboardProcessTask(void const * argument);
+void CanRxTask(void const * argument);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -220,6 +224,9 @@ int main(void) {
 
   osThreadDef(kbdProcessTask, StartKeyboardProcessTask, osPriorityNormal, 0, 128);
   kbdProcessTaskHandle = osThreadCreate(osThread(kbdProcessTask), NULL);
+
+  osThreadDef(canRxTask, CanRxTask, osPriorityNormal, 0, 128);
+  canProcessTaskHandle = osThreadCreate(osThread(canRxTask), NULL);
   
   /* USER CODE END RTOS_THREADS */
 
@@ -548,6 +555,27 @@ void StartKeyboardProcessTask(void const * argument) {
     _lcdKeyController.Step();
   }
 }
+
+void CanRxTask(void const * argument) {
+    if (!_mcp2515Can.InitObdFilter()) {
+        vTaskDelete(nullptr);
+    }
+
+    CanMessage rxMsg;
+
+    for (;;) {
+        _mcp2515Can.WaitForInterrupt(50);
+
+        while (_mcp2515Can.ReadMessage(rxMsg)) {
+            if (!rxMsg.isRtr && (rxMsg.id == 0x7DF || rxMsg.id == 0x7E0)) {
+                if (rxMsg.dlc >= 3 && rxMsg.data[1] == 0x01 && rxMsg.data[2] == 0x00) {
+                    uint8_t response[8] = { 0x06, 0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x13, 0x00 };
+                    _mcp2515Can.SendMessage(response, 8); // Отправит с ID 0x7E8
+                }
+            }
+        }
+    }
+}
  /* USER CODE END 6 */
 
 /**
@@ -589,6 +617,12 @@ extern "C" {
   }
 }
 /* USER CODE END DMA IRQ */
+
+extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
+    if (GPIO_Pin == GPIO_PIN_13) {
+        _mcp2515Can.NotifyFromISR();
+    }
+}
 
 /**
   * @brief  This function is executed in case of error occurrence.
