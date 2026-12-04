@@ -31,6 +31,7 @@
 #include "NoFsStorage.hpp"
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
 #include "MCP2515CAN.hpp"
+#include "OBDIICanInterfaceRespondent.hpp"
 
 /* USER CODE END Includes */
 
@@ -77,6 +78,7 @@ FileUIDGenerator _fileUidGenerator;
 ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _ButtonDrawerAnimator);
 MCP2515CAN _mcp2515Can;
+OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -569,8 +571,9 @@ void CanRxTask(void const * argument) {
         while (_mcp2515Can.ReadMessage(rxMsg)) {
             if (!rxMsg.isRtr && (rxMsg.id == 0x7DF || rxMsg.id == 0x7E0)) {
                 if (rxMsg.dlc >= 3 && rxMsg.data[1] == 0x01 && rxMsg.data[2] == 0x00) {
-                    uint8_t response[8] = { 0x06, 0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x13, 0x00 };
-                    _mcp2515Can.SendMessage(response, 8); // Отправит с ID 0x7E8
+                    //uint8_t response[8] = { 0x06, 0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x13, 0x00 };
+                    uint8_t* resp = _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
+                    _mcp2515Can.SendMessage(resp, 8); // Отправит с ID 0x7E8
                 }
             }
         }
