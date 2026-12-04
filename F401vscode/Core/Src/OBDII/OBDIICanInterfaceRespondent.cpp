@@ -1,6 +1,8 @@
 #include "OBDIICanInterfaceRespondent.hpp"
 
 void OBDIICanInterfaceRespondent::Init() {
+	//memset _responseMsgBuffer zeros
+	//get data from file stub to obdPidsAndServices
 	return;
 }
 
@@ -90,5 +92,57 @@ IOBDIIInterfaceRespondent::ObdRequest OBDIICanInterfaceRespondent::GetRequestFro
 
 void OBDIICanInterfaceRespondent::FormResponse(IOBDIIInterfaceRespondent::ObdRequest request, 
 												uint8_t* bufferForResponse) {
+	switch(request) {
+		case ObdRequest::Unknown:
+		break;
+        case ObdRequest::GetPidMask:
+        break;
+        case ObdRequest::GetMilDtc:
+        break;
+        case ObdRequest::GetFuelSystemStatus:
+        break;
+        case ObdRequest::GetCalcEngineLoad:
+        break;
+        case ObdRequest::GetCoolantTemp:
+        break;
+        case ObdRequest::GetStft:
+        break;
+        case ObdRequest::GetLtft:
+        break;
+        case ObdRequest::GetIntakeManifoldPressure:
+        break;
+        case ObdRequest::GetEngineSpeedRPM:
+        break;
+        case ObdRequest::GetVehicleSpeed:
+        break;
+        case ObdRequest::GetTimingAdvance:
+        break;
+        case ObdRequest::GetIntakeAirTemp:
+        break;
+        case ObdRequest::GetMaf:
+        break;
+        case ObdRequest::GetThrottlePosition:
+        break;
+        case ObdRequest::GetObdVehicleStandard:
+        break;
+        case ObdRequest::GetRunTimeSinceEngineStart:
+        break;
+        case ObdRequest::GetDistanceWithMil:
+        break;
+        case ObdRequest::GetFuelTankLevel:
+        break;
+        case ObdRequest::GetAbsoluteBarometricPress:
+        break;
+        case ObdRequest::GetControlModuleVoltage:
+        break;
+        case ObdRequest::GetAmbientAirTemperature:
+        break;
+        case ObdRequest::GetEngineOilTemperature:
+        break;
+	}
+	return;
+}
 
+void OBDIICanInterfaceRespondent::FormResponseMessage(IOBDIIInterfaceRespondent::OdbServices, uint32_t data, uint8_t* buffer) {
+	return;
 }

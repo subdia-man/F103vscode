@@ -8,6 +8,7 @@
 class OBDIICanInterfaceRespondent : IOBDIIInterfaceRespondent {
 
 	uint8_t _responseMsgBuffer[ORDINARY_CAN_MSG_SIZE];
+	obdPids_t obdPidsAndServices;
 
 	public:
 		OBDIICanInterfaceRespondent() = default;
@@ -17,4 +18,5 @@ class OBDIICanInterfaceRespondent : IOBDIIInterfaceRespondent {
 	private:
 		IOBDIIInterfaceRespondent::ObdRequest GetRequestFromRawData(uint8_t* data);
 		void FormResponse(IOBDIIInterfaceRespondent::ObdRequest request, uint8_t* bufferForResponse);
+		void FormResponseMessage(IOBDIIInterfaceRespondent::OdbServices, uint32_t data, uint8_t* buffer);
 };
