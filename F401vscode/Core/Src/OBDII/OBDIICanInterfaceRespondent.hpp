@@ -8,7 +8,8 @@
 class OBDIICanInterfaceRespondent : IOBDIIInterfaceRespondent {
 
 	uint8_t _responseMsgBuffer[ORDINARY_CAN_MSG_SIZE];
-	obdPids_t obdPidsAndServices;
+	uint32_t _pidsMask = 0;
+	obdPids_t _obdPidsAndServices;
 
 	public:
 		OBDIICanInterfaceRespondent() = default;
@@ -16,7 +17,10 @@ class OBDIICanInterfaceRespondent : IOBDIIInterfaceRespondent {
 		void Init();
 		uint8_t* RecognizeRequestAndGetResponse(uint8_t* data, uint8_t size);
 	private:
-		IOBDIIInterfaceRespondent::ObdRequest GetRequestFromRawData(uint8_t* data);
-		void FormResponse(IOBDIIInterfaceRespondent::ObdRequest request, uint8_t* bufferForResponse);
-		void FormResponseMessage(IOBDIIInterfaceRespondent::OdbServices, uint32_t data, uint8_t* buffer);
+		OBDIICanInterfaceRespondent::ObdRequest GetRequestFromRawData(uint8_t* data);
+		void FormResponse(OBDIICanInterfaceRespondent::ObdRequest request, uint8_t service, 
+			uint8_t rawRequest, uint8_t* bufferForResponse);
+		void FormFrame(uint8_t service, uint8_t rawRequest, uint8_t* data, uint8_t dataSize, uint8_t* buffer);
+		uint32_t GetPidsMask();
+		uint8_t GetSizeOfMeaningfulData(uint8_t* buffer, uint8_t howMuchBytesToCheck);
 };

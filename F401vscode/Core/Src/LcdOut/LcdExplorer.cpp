@@ -60,25 +60,25 @@ void LcdExplorer::DrawFileDeleteModalView() {
 
 void LcdExplorer::DrawScreenViewSystemInit() {
   	WriteNewTextLine(8, Third, "ECU OBD II emulator");
-  	LcdExplorerDelay(3000);
+  	LcdExplorerDelay(1000);
 
   	_lcdGraphics.ClearScreen();
   	WriteNewTextLine(12, Third, "SYSTEM INIT...");
   	DrawLoading(INIT_LOAD_LINE_10_PERCENTS);
-  	LcdExplorerDelay(1000);
+  	LcdExplorerDelay(700);
 	
   	WriteNewTextLine(8, Sixth, "Await for USB init");
   	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCCommandAwaiting) {
   		//implement some timer here
   	}
   	DrawLoading(INIT_LOAD_LINE_30_PERCENTS);
-  	LcdExplorerDelay(1000);
+  	LcdExplorerDelay(500);
 
   	WriteNewTextLine(12, Sixth, "USB initted");
-  	LcdExplorerDelay(1500);
+  	LcdExplorerDelay(500);
 
   	WriteNewTextLine(8, Sixth, "Awaiting for storage");
-  	LcdExplorerDelay(2000);
+  	LcdExplorerDelay(1000);
 
   	while(!_noFsStorage.IsInit()) {
   		// and here
@@ -87,11 +87,11 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 
   	WriteNewTextLine(8, Sixth, "Int. memory initted");
   	DrawLoading(INIT_LOAD_LINE_100_PERCENTS);
-  	LcdExplorerDelay(2000);
+  	LcdExplorerDelay(800);
 
 	_lcdGraphics.ClearScreen();
   	WriteNewTextLine(14, Sixth, "EMU READY");
-	LcdExplorerDelay(2000);
+	LcdExplorerDelay(1000);
 	_lcdGraphics.ClearScreen();
 	return;
 }

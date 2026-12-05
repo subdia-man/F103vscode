@@ -563,6 +563,21 @@ void CanRxTask(void const * argument) {
         vTaskDelete(nullptr);
     }
 
+    const TickType_t timeoutTicks = pdMS_TO_TICKS(10000);
+    TickType_t waitedTicks = 0;
+
+    while (!_noFsStorage.IsInit()) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        waitedTicks += pdMS_TO_TICKS(10);
+        if (waitedTicks >= timeoutTicks) {
+            // Хранилище так и не поднялось — решаем, что делать
+            // добавить в общую обработку и отображение ошибок
+            return;
+        }
+    }
+
+    _oBDIICanInterfaceRespondent.Init();
+
     CanMessage rxMsg;
 
     for (;;) {
@@ -570,11 +585,8 @@ void CanRxTask(void const * argument) {
 
         while (_mcp2515Can.ReadMessage(rxMsg)) {
             if (!rxMsg.isRtr && (rxMsg.id == 0x7DF || rxMsg.id == 0x7E0)) {
-                if (rxMsg.dlc >= 3 && rxMsg.data[1] == 0x01 && rxMsg.data[2] == 0x00) {
-                    //uint8_t response[8] = { 0x06, 0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x13, 0x00 };
-                    uint8_t* resp = _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
-                    _mcp2515Can.SendMessage(resp, 8); // Отправит с ID 0x7E8
-                }
+              uint8_t* resp = _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
+              _mcp2515Can.SendMessage(resp, 8); // Отправит с ID 0x7E8
             }
         }
     }

@@ -1,25 +1,36 @@
 
 #include <cstdint>
+#include "OBDIIPidsDefinitions.hpp"
 #include "OBDDataFileStub.hpp"
 
-#define ECU_ANSWER_TO_SERVICE_CODE_ADDITION 0x40
 
-#define REQUEST_OUT_OF_RANGE 0x31
-#define SUBFUNCTION_NOT_SUPPORTED 0x12
-#define SERVICE_NOT_SUPPORTED 0x11
+#define OBD_SERVICES_NUMBER                 10
+#define PIDS_IN_SERVICE                     64
+
+#define ECU_ANSWER_TO_SERVICE_CODE_ADDITION         0x40
+#define FRAME_DATA_SIZE_CELL                        0x00
+#define FRAME_REQUEST_AND_RESPONSE_SERVICE_CELL     0x01
+#define FRAME_REQUEST_AND_RESPONSE_PID_CELL         0x02
+#define FRAME_DATA_CELL                             0x03
+
+
+#define REQUEST_OUT_OF_RANGE                0x31
+#define SUBFUNCTION_NOT_SUPPORTED           0x12
+#define SERVICE_NOT_SUPPORTED               0x11
 
 typedef struct {
-	uint8_t pidId;
-	uint8_t pid;
+	uint8_t id = 0;
+	uint32_t value = 0;
+    bool isEnabled = false;
 } pid_t;
 
 typedef struct {
-	uint8_t number;
-	pid_t pids[64];
+	uint8_t number = 0;
+	pid_t pids[PIDS_IN_SERVICE];
 } obdService_t;
 
 typedef struct {
-	obdService_t obdServices[10];
+	obdService_t obdServices[OBD_SERVICES_NUMBER];
 } obdPids_t;
 
 class IOBDIIInterfaceRespondent {
