@@ -143,7 +143,7 @@ bool MCP2515CAN::InitObdFilter() {
             break;
         }
     }
-
+    _isInitted = true;
     xSemaphoreGive(spiMutex_);
     return success;
 }

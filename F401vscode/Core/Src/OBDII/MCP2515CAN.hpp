@@ -38,7 +38,12 @@ public:
     void WriteRegister(uint8_t address, uint8_t value);
     uint8_t ReadRegister(uint8_t address);
 
+    bool IsInitted() {
+        return _isInitted;
+    }
+
 private:
+    bool _isInitted = false;
     static constexpr SPI_HandleTypeDef* spiHandle_ = &hspi3;
     static GPIO_TypeDef* const csPort_;
     static constexpr uint16_t csPin_ = GPIO_PIN_12;

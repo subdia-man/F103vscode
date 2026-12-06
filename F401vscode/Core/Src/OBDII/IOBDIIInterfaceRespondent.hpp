@@ -18,6 +18,13 @@
 #define SUBFUNCTION_NOT_SUPPORTED           0x12
 #define SERVICE_NOT_SUPPORTED               0x11
 
+enum RadioConnectionDataSource {
+    CAN,
+    Kline,
+    Bluetooth,
+    NotConnected
+};
+
 typedef struct {
 	uint8_t id = 0;
 	uint32_t value = 0;

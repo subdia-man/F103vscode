@@ -10,12 +10,16 @@ class OBDIICanInterfaceRespondent : IOBDIIInterfaceRespondent {
 	uint8_t _responseMsgBuffer[ORDINARY_CAN_MSG_SIZE];
 	uint32_t _pidsMask = 0;
 	obdPids_t _obdPidsAndServices;
+	bool _isConnected = false;
 
 	public:
 		OBDIICanInterfaceRespondent() = default;
 
 		void Init();
 		uint8_t* RecognizeRequestAndGetResponse(uint8_t* data, uint8_t size);
+		bool IsConnected();
+		void SetConnected(bool isConnected);
+		
 	private:
 		OBDIICanInterfaceRespondent::ObdRequest GetRequestFromRawData(uint8_t* data);
 		void FormResponse(OBDIICanInterfaceRespondent::ObdRequest request, uint8_t service, 

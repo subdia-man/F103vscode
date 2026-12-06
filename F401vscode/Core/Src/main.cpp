@@ -96,6 +96,13 @@ void StartCdcProcessTask(void const * argument);
 void StartLcdProcessTask(void const * argument);
 void StartKeyboardProcessTask(void const * argument);
 void CanRxTask(void const * argument);
+
+namespace {
+constexpr TickType_t kStorageWaitTimeout = pdMS_TO_TICKS(10000);
+constexpr TickType_t kStoragePollPeriod  = pdMS_TO_TICKS(10);
+constexpr TickType_t kTesterTimeout      = pdMS_TO_TICKS(5000); // 5 c без запросов = тестер ушёл
+constexpr TickType_t kCanRxWait          = pdMS_TO_TICKS(50);   // макс. ожидание прерывания CAN
+}
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -558,39 +565,67 @@ void StartKeyboardProcessTask(void const * argument) {
   }
 }
 
-void CanRxTask(void const * argument) {
+void CanRxTask(void const* argument) {
     if (!_mcp2515Can.InitObdFilter()) {
         vTaskDelete(nullptr);
     }
 
-    const TickType_t timeoutTicks = pdMS_TO_TICKS(10000);
-    TickType_t waitedTicks = 0;
-
+    // Ожидание инициализации хранилища
+    TickType_t waited = 0;
     while (!_noFsStorage.IsInit()) {
-        vTaskDelay(pdMS_TO_TICKS(10));
-        waitedTicks += pdMS_TO_TICKS(10);
-        if (waitedTicks >= timeoutTicks) {
-            // Хранилище так и не поднялось — решаем, что делать
-            // добавить в общую обработку и отображение ошибок
+        vTaskDelay(kStoragePollPeriod);
+        waited += kStoragePollPeriod;
+        if (waited >= kStorageWaitTimeout) {
+            // TODO: добавить в общую обработку и отображение ошибок
+            vTaskDelete(nullptr);
             return;
         }
     }
-
     _oBDIICanInterfaceRespondent.Init();
 
     CanMessage rxMsg;
+    TickType_t lastTesterActivity = xTaskGetTickCount();
 
     for (;;) {
-        _mcp2515Can.WaitForInterrupt(50);
+        _mcp2515Can.WaitForInterrupt(kCanRxWait);
+        const TickType_t now = xTaskGetTickCount();
 
         while (_mcp2515Can.ReadMessage(rxMsg)) {
-            if (!rxMsg.isRtr && (rxMsg.id == 0x7DF || rxMsg.id == 0x7E0)) {
-              uint8_t* resp = _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
-              _mcp2515Can.SendMessage(resp, 8); // Отправит с ID 0x7E8
+            if (rxMsg.isRtr || (rxMsg.id != 0x7DF && rxMsg.id != 0x7E0)) {
+                continue;
             }
+
+            lastTesterActivity = now; // любой диагностический запрос = тестер жив
+
+            if (!_oBDIICanInterfaceRespondent.IsConnected()) {
+                _oBDIICanInterfaceRespondent.SetConnected(true);
+                status st = _ButtonDrawerAnimator.GetStatus();
+                st.constText = "Connected to: ";
+                _ButtonDrawerAnimator.SetStatus(st);
+                _ButtonDrawerAnimator.ShowConnectedTo(RadioConnectionDataSource::CAN,
+                                                      _ButtonDrawerAnimator.GetStatus());
+            }
+
+            uint8_t* resp =
+                _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
+            if (resp) {
+                _mcp2515Can.SendMessage(resp, 8); // отправит с ID 0x7E8
+            }
+        }
+
+        // Сообщений больше нет — проверяем, не молчит ли тестер слишком долго
+        if (_oBDIICanInterfaceRespondent.IsConnected() &&
+            (xTaskGetTickCount() - lastTesterActivity) >= kTesterTimeout) {
+            _oBDIICanInterfaceRespondent.SetConnected(false);
+            status st = _ButtonDrawerAnimator.GetStatus();
+            st.constText = "Not connected";
+            _ButtonDrawerAnimator.SetStatus(st);
+            _ButtonDrawerAnimator.ShowConnectedTo(RadioConnectionDataSource::NotConnected,
+                                                      _ButtonDrawerAnimator.GetStatus());
         }
     }
 }
+
  /* USER CODE END 6 */
 
 /**

@@ -11,6 +11,7 @@
 
 extern CDCProtocolTransceiver _cdcProtocolTransceiver;
 extern NoFsStorage _noFsStorage;
+extern MCP2515CAN _mcp2515Can;
 
 void LcdExplorer::Init() {
 	_lcdDriver.Init();
@@ -83,9 +84,16 @@ void LcdExplorer::DrawScreenViewSystemInit() {
   	while(!_noFsStorage.IsInit()) {
   		// and here
   	}
-  	DrawLoading(INIT_LOAD_LINE_70_PERCENTS);
+  	DrawLoading(INIT_LOAD_LINE_50_PERCENTS);
 
   	WriteNewTextLine(8, Sixth, "Int. memory initted");
+  	DrawLoading(INIT_LOAD_LINE_70_PERCENTS);
+  	LcdExplorerDelay(800);
+
+  	while (!_mcp2515Can.IsInitted()) {
+  		// and here
+  	}
+  	WriteNewTextLine(7, Sixth, "CAN interface is ready");
   	DrawLoading(INIT_LOAD_LINE_100_PERCENTS);
   	LcdExplorerDelay(800);
 
@@ -114,6 +122,7 @@ void LcdExplorer::DrawScreenViewFiles() {
 									_lcdGraphics.GetBackgroundColor());
 	_ButtonDrawerAnimator.DrawButton(_ButtonDrawerAnimator.GetLcdButtons().lcdDeleteButton, 
 									_lcdGraphics.GetBackgroundColor());
+	_ButtonDrawerAnimator.ShowConnectedTo(RadioConnectionDataSource::NotConnected, _ButtonDrawerAnimator.GetStatus());
 return;
 }
 
