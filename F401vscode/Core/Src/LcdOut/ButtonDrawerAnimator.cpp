@@ -9,6 +9,8 @@
 #define BtnDriverAnimatorDelay(delay)   HAL_Delay(delay)
 #endif
 
+extern OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
+
 void ButtonDrawerAnimator::Init() {
 	_lcdButtons.lcdViewButton.color = 
 	_lcdButtons.lcdDeleteButton.color = 
@@ -23,6 +25,11 @@ void ButtonDrawerAnimator::Init() {
 	_fileDeleteModal.buttonLeft.color = _fileDeleteModal.buttonRight.color = _lcdGraphics->GetCurrentColor();
 	_fileDeleteModal.buttonLeft.highlightedColor = 
 	_fileDeleteModal.buttonRight.highlightedColor = _lcdGraphics->GetHighlightColor();
+
+	_statusConnected.finishy = _lcdGraphics->GetCurrentFontHeight();
+	_statusConnected.varText = " ";
+	_statusConnected.color = _lcdGraphics->GetCurrentColor();
+	_statusConnected.warningColor = 0xF800;
 	return;
 }
 
@@ -118,6 +125,27 @@ uint16_t ButtonDrawerAnimator::GetReversedColor(uint16_t color) {
 
 uint16_t ButtonDrawerAnimator::GetHighlightColor() {
 	return _lcdGraphics->GetHighlightColor();
+}
+
+void ButtonDrawerAnimator::ShowConnectedTo(RadioConnectionDataSource dataSource, status status) {
+	ClearArea(status.startx, status.finishx, status.starty, status.finishy);
+	_lcdGraphics->DrawRectangle(status.startx, status.finishx, status.starty, status.finishy, status.color);
+	_lcdGraphics->SetCursor(status.startx + _lcdGraphics->GetCurrentFontWidth(), status.starty);
+	if (dataSource == RadioConnectionDataSource::NotConnected) {
+		_lcdGraphics->WriteString(status.constText, status.warningColor);
+  		return;
+  	}
+  	if (dataSource == RadioConnectionDataSource::CAN) {
+  		status.varText = "CAN";
+  	} else if (dataSource == RadioConnectionDataSource::Kline) {
+  		status.varText = "K-Line";
+  	} else if (dataSource == RadioConnectionDataSource::Bluetooth) {
+  		status.varText = "Bluetooth";
+  	}
+  	char out[32];
+    snprintf(out, sizeof(out), "%s%s", status.constText, status.varText);
+    _lcdGraphics->WriteString(out, status.color);
+	return;
 }
 
 void ButtonDrawerAnimator::FillArea(uint16_t startx, uint16_t finishx, uint8_t starty, uint8_t finishy, 

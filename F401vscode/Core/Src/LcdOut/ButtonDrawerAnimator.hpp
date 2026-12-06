@@ -4,6 +4,7 @@
 #include <string>
 #include <cstring>
 #include "LcdGraphics.h"
+#include "OBDIICanInterfaceRespondent.hpp"
 
 #define _BDA_USE_FREERTOS     1
 
@@ -95,6 +96,17 @@ struct modal {
 	char* 	text;
 };
 
+struct status {
+	uint16_t startx = 160;
+	uint16_t finishx = 320;
+	uint8_t starty = 0;
+	uint8_t finishy;
+	char* 	constText = "Not connected";
+	char* 	varText;
+	uint16_t color;
+	uint16_t warningColor;
+};
+
 class ButtonDrawerAnimator {
 
 	lcdButtons _lcdButtons;
@@ -127,16 +139,26 @@ public:
 	lcdButtons GetLcdButtons();
 	lcdButton GetButtonByName(char* name);
 
+	void ShowConnectedTo(RadioConnectionDataSource dataSource, status status);
+	
+	status GetStatus() {
+		return _statusConnected;
+	}
+
+	void SetStatus(status status) {
+		_statusConnected = status;
+	}
+
 private:
 
 	LcdGraphics* _lcdGraphics;
 	ST7789_Colors_t _colors;
+	status _statusConnected;
 
 	void FillArea(uint16_t startx, uint16_t finishx, uint8_t starty, uint8_t finishy, uint16_t color);
 	void ClearArea(uint16_t startx, uint16_t finishx, uint8_t starty, uint8_t finishy);
 	uint16_t GetReversedColor(uint16_t color);
 	uint16_t GetHighlightColor();
-	
 };
 
 

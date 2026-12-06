@@ -60,7 +60,7 @@ struct ST7789_Font_t {
 };
 
 // Transmit data types
-typedef enum TxDataType {
+enum TxDataType {
     Data,
     Command
 };
