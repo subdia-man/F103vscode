@@ -69,7 +69,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
   	LcdExplorerDelay(700);
 	
   	WriteNewTextLine(8, Sixth, "Await for USB init");
-  	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCCommandAwaiting) {
+  	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCFree) {
   		//implement some timer here
   	}
   	DrawLoading(INIT_LOAD_LINE_30_PERCENTS);
