@@ -8,23 +8,36 @@ extern "C" {
 	extern bool is_cdc_something_received_flag_set();
 }
 
+extern NoFsStorage _noFsStorage;
+extern FileUIDGenerator _fileUidGenerator;
+extern LcdOutStateMachine _lcdStateMachine;
 
 int8_t CDCProtocolTransceiver::Process() {
 	switch (_cdcStateMachine.GetState()) {
-		case CDCFree:
+		case CDCState::CDCFree:
 			HandleFree();
 		return RES_OK; 
-		case CDCCommandAwaiting:
+		case CDCState::CDCCommandAwaiting:
 			HandleCommandAwaiting();
 		break;
-		case CDCFileReceiving:
+		case CDCState::CDCFileMetaDataReceiving:
+			HandleFileMetaDataReceiving();
+		break;
+		case CDCState::CDCFileReceiving:
 			CfgFileReceiveProcessingStep();
 		break;
-		case CDCFileTransmitting:
+		case CDCState::CDCFileReceivingFinished:
+			DeleteRcvSession();
+			_lcdStateMachine.SetState(LcdOutState::FilesView);
+			_cdcStateMachine.SetState(CDCCommandAwaiting);
+		break;
+		case CDCState::CDCFileMetaDataTransmitting:
+		break;
+		case CDCState::CDCFileTransmitting:
 		//form packet
 		//transmit
 		break;
-		case CDCFileInfoTransmitting:
+		case CDCState::CDCFilesInfoTransmitting:
 		break;
 		default:
 		break;
@@ -56,18 +69,39 @@ uint8_t CDCProtocolTransceiver::HandleCommandAwaiting() {
 				_txTransceiverQueue.push(_txrxBuffer);
 				//send config transmittion command
 				//pack data and send
-				_cdcStateMachine.SetState(CDCFileTransmitting);
+				_cdcStateMachine.SetState(CDCFileMetaDataReceiving);
 			}
 			else if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
 				CDCCommands::CatchConfig) {
 				ExtractPacketDataFromCmd(_rxTransceiverQueue.front().begin());
 				_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
 				_txTransceiverQueue.push(_txrxBuffer);
-				_cdcStateMachine.SetState(CDCFileReceiving);
+				_cdcStateMachine.SetState(CDCFileMetaDataTransmitting);
 			}
 		}
 		_rxTransceiverQueue.pop(); //if received data is the cmd, handle it; if not - just ignore and delete from queue
 	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileMetaDataReceiving() {
+	if (!_rxTransceiverQueue.empty()) {
+			uint8_t buf[8];
+			memcpy(buf, &_rxTransceiverQueue.front().at(0), 8);
+
+			_rcvSession.packetsNum = buf[5];
+			_rcvSession.packetsNum = _rcvSession.packetsNum << 8;
+			_rcvSession.packetsNum |= buf[6];
+			_rcvSession.fileSize = buf[2];
+			_rcvSession.fileSize = _rcvSession.fileSize << 8;
+			_rcvSession.fileSize |= buf[3];
+			_rcvSession.payloadSize = buf[4] - 4;
+			//_noFsStorage.StartNewCfgRecord(_fileUidGenerator.GetNewUid(), _rcvSession.fileSize);
+			_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+			_txTransceiverQueue.push(_txrxBuffer);
+			_cdcStateMachine.SetState(CDCFileReceiving);
+			_rxTransceiverQueue.pop();
+		}
 	return RES_OK;
 }
 
@@ -85,14 +119,20 @@ uint8_t CDCProtocolTransceiver::HandleFileInfoTransmitting() {
 
 int8_t CDCProtocolTransceiver::CfgFileReceiveProcessingStep() {
 	if (!_rxTransceiverQueue.empty()) {
-	etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet = _rxTransceiverQueue.front();
-	uint16_t currentPacketNum = packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM0) << 8 | packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM1);
-	if (currentPacketNum != (_lastPacketNum++)) {
-		return RES_FAIL;
-	}
-	//TODO: send packet payload to the file storage for processing
-	_lastPacketNum = currentPacketNum;
-	_rxTransceiverQueue.pop();
+		etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet = _rxTransceiverQueue.front();
+		uint16_t currentPacketNum = packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM0) << 8 | packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM1);
+		if (currentPacketNum != (_rcvSession.currentPacketNum++)) {
+			return RES_FAIL;
+		}
+		//_noFsStorage.WriteCfgRecordNextPart(&packet.at(3), _rcvSession.payloadSize);
+		HAL_Delay(100);
+		_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+		_txTransceiverQueue.push(_txrxBuffer);
+		_rcvSession.currentPacketNum = currentPacketNum;
+		_rxTransceiverQueue.pop();
+		if (_rcvSession.currentPacketNum == _rcvSession.packetsNum - 1) {
+			_cdcStateMachine.SetState(CDCFileReceivingFinished);
+		}
 	}
 	return RES_OK;
 }
