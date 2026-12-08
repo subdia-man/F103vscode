@@ -21,9 +21,9 @@ class CDCProtocolTransceiver : public ICDCProtocolTransceiver {
 	uint8_t _cfgFilePacketSize = 0; //bytes
 	uint16_t _cfgFilePacketsNum = 0;
 	uint16_t _lastPacketNum = 0;
-	etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> _txrxBuffer;
-	etl::queue<etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH>, 64> _rxTransceiverQueue;
-	etl::queue<etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH>, 64> _txTransceiverQueue;
+	etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> _txrxBuffer;
+	etl::queue<etl::array<uint8_t, DATA_FRAME_MAX_LENGTH>, 64> _rxTransceiverQueue;
+	etl::queue<etl::array<uint8_t, DATA_FRAME_MAX_LENGTH>, 64> _txTransceiverQueue;
 
 public:
 	
@@ -33,8 +33,8 @@ public:
 	int8_t CfgFileReceiveProcessingStep();
 	int8_t Receive();
 	int8_t Transmit();
-	int8_t StoreMsgToIncoming(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> packet);
-	int8_t StoreMsgToOutgoing(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> packet);
+	int8_t StoreMsgToIncoming(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet);
+	int8_t StoreMsgToOutgoing(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet);
 	void ExtractPacketDataFromCmd(uint8_t* buf);
 
 	CDCState GetStateOfTheStateMachine() {

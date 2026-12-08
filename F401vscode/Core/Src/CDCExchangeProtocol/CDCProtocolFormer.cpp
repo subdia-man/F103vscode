@@ -9,7 +9,7 @@ bool CDCProtocolFormer::IsItCommand(uint8_t cmd) {
 	return false;
 }
 
-CDCCommands CDCProtocolFormer::GetCommandFromFrame(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> frame) {
+CDCCommands CDCProtocolFormer::GetCommandFromFrame(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> frame) {
 	if (frame.at(CDC_PROTOCOL_CMD_PLACE) == CDCCommands::SendConfig) {
 		return CDCCommands::SendConfig;
 	}
@@ -20,7 +20,7 @@ CDCCommands CDCProtocolFormer::GetCommandFromFrame(etl::array<uint8_t, COMMAND_F
 }
 
 void CDCProtocolFormer::FormOkFrame(uint8_t* buf) {
-	memset(buf, 0, sizeof(uint8_t)*COMMAND_FRAME_MAX_LENGTH);
+	memset(buf, 0, sizeof(uint8_t)*DATA_FRAME_MAX_LENGTH);
 	buf[CDC_PROTOCOL_HEADER_PLACE] = CDC_PROTOCOL_HEADER;
 	buf[CDC_PROTOCOL_RES_PLACE] = CDC_PROTOCOL_OK_RESULT;
 	buf[CDC_PROTOCOL_ACK_PLACE] = CDC_PROTOCOL_ACK;
@@ -28,7 +28,7 @@ void CDCProtocolFormer::FormOkFrame(uint8_t* buf) {
 }
 
 void CDCProtocolFormer::FormFailFrame(uint8_t* buf) {
-	memset(buf, 0, sizeof(uint8_t)*COMMAND_FRAME_MAX_LENGTH);
+	memset(buf, 0, sizeof(uint8_t)*DATA_FRAME_MAX_LENGTH);
 	buf[CDC_PROTOCOL_HEADER_PLACE] = CDC_PROTOCOL_HEADER;
 	buf[CDC_PROTOCOL_RES_PLACE] = CDC_PROTOCOL_FAIL_RESULT;
 	buf[CDC_PROTOCOL_ACK_PLACE] = CDC_PROTOCOL_ACK;
