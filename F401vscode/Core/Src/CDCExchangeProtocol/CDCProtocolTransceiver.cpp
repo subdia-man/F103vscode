@@ -12,31 +12,10 @@ extern "C" {
 int8_t CDCProtocolTransceiver::Process() {
 	switch (_cdcStateMachine.GetState()) {
 		case CDCFree:
-		//send FAIL frame here
-		return RES_FAIL; //communication state can't be free at this moment
+			HandleFree();
+		return RES_OK; 
 		case CDCCommandAwaiting:
-			//check incoming queue for something received
-			if (!_rxTransceiverQueue.empty()) {
-				//is this the command?
-				if (_cdcProtocolFormer.IsItCommand(_rxTransceiverQueue.front().at(CDC_PROTOCOL_CMD_PLACE))) {
-					if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
-						CDCCommands::SendConfig) {
-						_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
-						_txTransceiverQueue.push(_txrxBuffer);
-						//send config transmittion command
-						//pack data and send
-						_cdcStateMachine.SetState(CDCFileTransmitting);
-					}
-					else if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
-						CDCCommands::CatchConfig) {
-						ExtractPacketDataFromCmd(_rxTransceiverQueue.front().begin());
-						_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
-						_txTransceiverQueue.push(_txrxBuffer);
-						_cdcStateMachine.SetState(CDCFileReceiving);
-					}
-				}
-				_rxTransceiverQueue.pop(); //if received data is the cmd, handle it; if not - just ignore and delete from queue
-			}
+			HandleCommandAwaiting();
 		break;
 		case CDCFileReceiving:
 			CfgFileReceiveProcessingStep();
@@ -50,6 +29,57 @@ int8_t CDCProtocolTransceiver::Process() {
 		default:
 		break;
 	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFree() {
+	if (!_rxTransceiverQueue.empty()) {
+		if (_cdcProtocolFormer.IsItAckFrame(&_rxTransceiverQueue.front().at(0))) {
+			_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+			_txTransceiverQueue.push(_txrxBuffer);
+			_isConnected = true;
+			_cdcStateMachine.SetState(CDCCommandAwaiting);
+		}
+		_rxTransceiverQueue.pop();
+	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleCommandAwaiting() {
+	//check incoming queue for something received
+	if (!_rxTransceiverQueue.empty()) {
+		//is this the command?
+		if (_cdcProtocolFormer.IsItCommand(_rxTransceiverQueue.front().at(CDC_PROTOCOL_CMD_PLACE))) {
+			if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
+				CDCCommands::SendConfig) {
+				_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+				_txTransceiverQueue.push(_txrxBuffer);
+				//send config transmittion command
+				//pack data and send
+				_cdcStateMachine.SetState(CDCFileTransmitting);
+			}
+			else if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
+				CDCCommands::CatchConfig) {
+				ExtractPacketDataFromCmd(_rxTransceiverQueue.front().begin());
+				_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+				_txTransceiverQueue.push(_txrxBuffer);
+				_cdcStateMachine.SetState(CDCFileReceiving);
+			}
+		}
+		_rxTransceiverQueue.pop(); //if received data is the cmd, handle it; if not - just ignore and delete from queue
+	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileReceiving() {
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileTransmitting() {
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileInfoTransmitting() {
 	return RES_OK;
 }
 

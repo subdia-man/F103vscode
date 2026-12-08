@@ -2,6 +2,7 @@
 #define ICDCSTATE_MACHINE_H
 
 enum CDCState {
+	CDCDisconnected,
 	CDCFree,
 	CDCCommandAwaiting,
 	CDCFileInfoTransmitting,
@@ -12,12 +13,12 @@ enum CDCState {
 
 class CDCStateMachine {
 
-CDCState currentState = CDCFree; 
+CDCState currentState = CDCDisconnected; 
 
 public:
 
 	CDCStateMachine() {
-		currentState = CDCCommandAwaiting;
+		currentState = CDCFree;
 	}
 	~CDCStateMachine() {} 
 	

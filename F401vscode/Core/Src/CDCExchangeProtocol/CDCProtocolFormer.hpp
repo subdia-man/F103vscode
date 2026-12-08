@@ -39,6 +39,7 @@ public:
 	~CDCProtocolFormer() {}
 
 	bool IsItCommand(uint8_t cmd);
+	bool IsItAckFrame(uint8_t* buf);
 	CDCCommands GetCommandFromFrame(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> frame);
 
 	void FormOkFrame(uint8_t* buf);
