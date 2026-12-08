@@ -25,6 +25,7 @@ public:
 		if (it != _brands.end()) {
     		return it->second;
 		}
+		else return "Unknown";
 	}
 
 private:
