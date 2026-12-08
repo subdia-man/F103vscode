@@ -12,38 +12,19 @@ extern "C" {
 int8_t CDCProtocolTransceiver::Process() {
 	switch (_cdcStateMachine.GetState()) {
 		case CDCFree:
-		//send FAIL frame here
-		return RES_FAIL; //communication state can't be free at this moment
+			HandleFree();
+		return RES_OK; 
 		case CDCCommandAwaiting:
-		//check incoming queue for something received
-		if (!_rxTransceiverQueue.empty()) {
-			//is this the command?
-			if (_cdcProtocolFormer.IsItCommand(_rxTransceiverQueue.front().at(CDC_PROTOCOL_CMD_PLACE))) {
-				if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
-					CDCCommands::SendConfig) {
-					_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
-					_txTransceiverQueue.push(_txrxBuffer);
-					//send config transmittion command
-					//pack data and send
-					_cdcStateMachine.SetState(CDCFileTransmitting);
-				}
-				else if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
-					CDCCommands::CatchConfig) {
-					ExtractPacketDataFromCmd(_rxTransceiverQueue.front().begin());
-					_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
-					_txTransceiverQueue.push(_txrxBuffer);
-					_cdcStateMachine.SetState(CDCFileReceiving);
-				}
-			}
-			_rxTransceiverQueue.pop(); //if received data is the cmd, handle it; if not - just ignore and delete from queue
-		}
+			HandleCommandAwaiting();
 		break;
 		case CDCFileReceiving:
-		CfgFileReceiveProcessingStep();
+			CfgFileReceiveProcessingStep();
 		break;
 		case CDCFileTransmitting:
 		//form packet
 		//transmit
+		break;
+		case CDCFileInfoTransmitting:
 		break;
 		default:
 		break;
@@ -51,9 +32,60 @@ int8_t CDCProtocolTransceiver::Process() {
 	return RES_OK;
 }
 
+uint8_t CDCProtocolTransceiver::HandleFree() {
+	if (!_rxTransceiverQueue.empty()) {
+		if (_cdcProtocolFormer.IsItAckFrame(&_rxTransceiverQueue.front().at(0))) {
+			_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+			_txTransceiverQueue.push(_txrxBuffer);
+			_isConnected = true;
+			_cdcStateMachine.SetState(CDCCommandAwaiting);
+		}
+		_rxTransceiverQueue.pop();
+	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleCommandAwaiting() {
+	//check incoming queue for something received
+	if (!_rxTransceiverQueue.empty()) {
+		//is this the command?
+		if (_cdcProtocolFormer.IsItCommand(_rxTransceiverQueue.front().at(CDC_PROTOCOL_CMD_PLACE))) {
+			if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
+				CDCCommands::SendConfig) {
+				_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+				_txTransceiverQueue.push(_txrxBuffer);
+				//send config transmittion command
+				//pack data and send
+				_cdcStateMachine.SetState(CDCFileTransmitting);
+			}
+			else if (_cdcProtocolFormer.GetCommandFromFrame(_rxTransceiverQueue.front()) == 
+				CDCCommands::CatchConfig) {
+				ExtractPacketDataFromCmd(_rxTransceiverQueue.front().begin());
+				_cdcProtocolFormer.FormOkFrame(_txrxBuffer.begin());
+				_txTransceiverQueue.push(_txrxBuffer);
+				_cdcStateMachine.SetState(CDCFileReceiving);
+			}
+		}
+		_rxTransceiverQueue.pop(); //if received data is the cmd, handle it; if not - just ignore and delete from queue
+	}
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileReceiving() {
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileTransmitting() {
+	return RES_OK;
+}
+
+uint8_t CDCProtocolTransceiver::HandleFileInfoTransmitting() {
+	return RES_OK;
+}
+
 int8_t CDCProtocolTransceiver::CfgFileReceiveProcessingStep() {
 	if (!_rxTransceiverQueue.empty()) {
-	etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> packet = _rxTransceiverQueue.front();
+	etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet = _rxTransceiverQueue.front();
 	uint16_t currentPacketNum = packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM0) << 8 | packet.at(CDC_PROTOCOL_CFG_FILE_PACKET_NUM1);
 	if (currentPacketNum != (_lastPacketNum++)) {
 		return RES_FAIL;
@@ -66,20 +98,20 @@ int8_t CDCProtocolTransceiver::CfgFileReceiveProcessingStep() {
 }
 
 void CDCProtocolTransceiver::ExtractPacketDataFromCmd(uint8_t* buf) {
-	etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> arr;
-	memcpy(arr.begin(), buf, COMMAND_FRAME_MAX_LENGTH);
+	etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> arr;
+	memcpy(arr.begin(), buf, DATA_FRAME_MAX_LENGTH);
 	_cfgFileSize = arr.at(CDC_PROTOCOL_CFG_FILE_VAL_PLACE0) << 8 | arr.at(CDC_PROTOCOL_CFG_FILE_VAL_PLACE1);
 	_cfgFilePacketSize = arr.at(CDC_PROTOCOL_CFG_FILE_PACKET_SIZE);
 	_cfgFilePacketsNum = arr.at(CDC_PROTOCOL_CFG_FILE_PACKETS_NUM0) << 8 | arr.at(CDC_PROTOCOL_CFG_FILE_PACKETS_NUM1);
 	return;
 }
 
-int8_t CDCProtocolTransceiver::StoreMsgToIncoming(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> packet) {
+int8_t CDCProtocolTransceiver::StoreMsgToIncoming(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet) {
 	_rxTransceiverQueue.push(packet);
 	return RES_OK;
 }
 
-int8_t CDCProtocolTransceiver::StoreMsgToOutgoing(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> packet) {
+int8_t CDCProtocolTransceiver::StoreMsgToOutgoing(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> packet) {
 	_txTransceiverQueue.push(packet);
 	return RES_OK;
 }
@@ -95,8 +127,8 @@ int8_t CDCProtocolTransceiver::Receive() {
 
 int8_t CDCProtocolTransceiver::Transmit() {
 	if (!_txTransceiverQueue.empty()) {
-		etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> arr = _txTransceiverQueue.front();
-		Transmit(arr.begin(), COMMAND_FRAME_MAX_LENGTH);
+		etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> arr = _txTransceiverQueue.front();
+		Transmit(arr.begin(), DATA_FRAME_MAX_LENGTH);
 		_txTransceiverQueue.pop();
 	}
 	return RES_OK;

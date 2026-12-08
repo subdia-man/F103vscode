@@ -3,7 +3,7 @@
 #include "ICDCProtocolFormer.hpp"
 
 #define COMMAND_FRAME_MAX_LENGTH 10
-#define DATA_FRAME_MAX_LENGTH 68
+#define DATA_FRAME_MAX_LENGTH 64
 #define CDC_PROTOCOL_HEADER 0xAA
 #define CDC_PROTOCOL_HEADER_PLACE 0
 #define CDC_PROTOCOL_CMD_PLACE 1
@@ -23,6 +23,8 @@
 #define CDC_PROTOCOL_ACK 		0x06
 
 enum CDCCommands {
+	GetTheNextCfgFileInfo = 0xB1,
+	GetCfgFileByIndex = 0xB2,
 	CatchConfig = 0xBB,
 	SendConfig = 0xCC,
 	Undefined
@@ -37,7 +39,8 @@ public:
 	~CDCProtocolFormer() {}
 
 	bool IsItCommand(uint8_t cmd);
-	CDCCommands GetCommandFromFrame(etl::array<uint8_t, COMMAND_FRAME_MAX_LENGTH> frame);
+	bool IsItAckFrame(uint8_t* buf);
+	CDCCommands GetCommandFromFrame(etl::array<uint8_t, DATA_FRAME_MAX_LENGTH> frame);
 
 	void FormOkFrame(uint8_t* buf);
 	void FormFailFrame(uint8_t* buf);
