@@ -298,7 +298,10 @@ bool CDCProtocolTransceiver::OnFlashPrepareWrite(uint16_t fileSize, uint16_t tot
 	return true; 
 }
 
-bool CDCProtocolTransceiver::OnFlashWriteChunk(uint16_t packetIndex, const uint8_t* data, uint8_t len) { 
+bool CDCProtocolTransceiver::OnFlashWriteChunk(uint16_t packetIndex, const uint8_t* data, uint8_t len) {
+	if (_noFsStorage.WriteCfgRecordNextPart(const_cast<uint8_t*>(data), len) != 0) {
+		return false;
+	}
 	return true; 
 }
 
