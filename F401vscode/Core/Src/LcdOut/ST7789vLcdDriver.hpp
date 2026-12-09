@@ -89,6 +89,7 @@ private:
     uint8_t _bigDataTxBuffer[BIGDATA_TX_BUFFER_SIZE];
 	void LcdReset();
 	void WriteCommand(uint8_t cmd);
+    void WriteData(uint8_t* buff, size_t buff_size);
 	void WriteData8(uint8_t data);
 	void WriteData16(uint16_t data);
     void TransmitCommandOrData(uint8_t data, TxDataType dataType, uint16_t size);

@@ -2,6 +2,10 @@
 #include <cstring>
 #include "ST7789vLcdDriver.hpp"
 
+#ifndef USE_DMA
+#define USE_DMA
+#endif /* USE_DMA */
+
 #if (_ST7789_LCD_USE_FREERTOS == 1)
 #define LcdDelay(delay)   osDelay(delay)
 #include "cmsis_os.h"
@@ -11,52 +15,46 @@
 
 extern SPI_HandleTypeDef hspi1;
 
+// Буфер на 16 строк экрана (240 * 16 пикселей = 7680 байт) для быстрой пакетной отправки по DMA
+static constexpr uint16_t DMA_PIXELS_CHUNK = 240 * 16;
+static uint16_t dmaTxPixels[DMA_PIXELS_CHUNK];
+
 void ST7789vLcdDriver::FillScreen(uint16_t color) {
 	 FillRect(0, 0, ST7789_WIDTH, ST7789_HEIGHT, color);
 	return;
 }
 
-void ST7789vLcdDriver::FillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if (x + w > ST7789_WIDTH || y + h > ST7789_HEIGHT) return;
-    
-    SetWindow(x, y, x + w - 1, y + h - 1);
-    
-    uint32_t pixel_count = static_cast<uint32_t>(w) * h;
-    uint8_t color_buffer[2] = {static_cast<uint8_t>((color >> 8) & 0xFF), 
-                               static_cast<uint8_t>(color & 0xFF)};
+void ST7789vLcdDriver::FillRect(uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t color)
+{
+    if ((x >= ST7789_WIDTH) || (y >= ST7789_HEIGHT) || (width == 0) || (height == 0)) return;
+    if ((x + width - 1) >= ST7789_WIDTH)  width = ST7789_WIDTH - x;
+    if ((y + height - 1) >= ST7789_HEIGHT) height = ST7789_HEIGHT - y;
 
-    uint16_t iterations = pixel_count / BIGDATA_TX_BUFFER_SIZE * 2;
-    if (pixel_count % BIGDATA_TX_BUFFER_SIZE) {
-        iterations++;
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+    SetWindow(x, y, x + width - 1, y + height - 1);
+
+    // Переворачиваем байты цвета для SPI Big-Endian одной инструкцией ARM (__REV16)
+    uint16_t swappedColor = __REV16(color);
+    uint32_t totalPixels = static_cast<uint32_t>(width) * height;
+    uint32_t fillCount = (totalPixels < DMA_PIXELS_CHUNK) ? totalPixels : DMA_PIXELS_CHUNK;
+
+    for (uint32_t i = 0; i < fillCount; i++)
+    {
+        dmaTxPixels[i] = swappedColor;
     }
 
-    uint8_t* bPtr = _bigDataTxBuffer;
-    for (x = 0; x < BIGDATA_TX_BUFFER_SIZE / 2; x++) {
-        memcpy(bPtr, color_buffer, 2);
-        bPtr += 2;
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);
+
+    while (totalPixels > 0)
+    {
+        uint32_t batchPixels = (totalPixels > DMA_PIXELS_CHUNK) ? DMA_PIXELS_CHUNK : totalPixels;
+        WriteData(reinterpret_cast<uint8_t*>(dmaTxPixels), batchPixels * 2);
+        totalPixels -= batchPixels;
     }
 
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1
-    uint16_t dataToTransmit = 0;
-    for (uint16_t i = 0; i < iterations; i++) {
-        if (pixel_count >= BIGDATA_TX_BUFFER_SIZE / 2) {
-            dataToTransmit = BIGDATA_TX_BUFFER_SIZE;
-        } else if (pixel_count < BIGDATA_TX_BUFFER_SIZE / 2) {
-            dataToTransmit = pixel_count;
-        }
-        HAL_SPI_Transmit_DMA(&hspi1, _bigDataTxBuffer, dataToTransmit);
-        //LcdDelay(1);
-        uint16_t d = 4000;
-        while (d > 0) {
-            d--;
-        }
-        pixel_count -= BIGDATA_TX_BUFFER_SIZE / 2;
-        
-    }
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
-    return;
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
 }
+
 
 void ST7789vLcdDriver::SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     // Установка колонок
@@ -273,6 +271,23 @@ void ST7789vLcdDriver::WriteCommand(uint8_t cmd) {
     HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
     //TransmitCommandOrData(cmd, TxDataType::Command, 1);
 	return;
+}
+
+void ST7789vLcdDriver::WriteData(uint8_t* buff, size_t buff_size) {
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);
+
+    while (buff_size > 0) {
+        uint16_t chunk_size = (buff_size > 65535) ? 65535 : static_cast<uint16_t>(buff_size);
+        #ifdef USE_DMA
+            HAL_SPI_Transmit_DMA(&hspi1, buff, chunk_size);
+            while (hspi1.hdmatx->State != HAL_DMA_STATE_READY) {}
+            while (__HAL_SPI_GET_FLAG(&hspi1, SPI_FLAG_BSY)) {}
+        #else
+            HAL_SPI_Transmit(&hspi1, buff, chunk_size, HAL_MAX_DELAY);
+        #endif
+        buff += chunk_size;
+        buff_size -= chunk_size;
+    }
 }
 
 void ST7789vLcdDriver::WriteData8(uint8_t data) {
