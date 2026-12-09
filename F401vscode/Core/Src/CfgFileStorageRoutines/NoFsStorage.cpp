@@ -301,6 +301,13 @@ void NoFsStorage::ResetDeleteSession(DeleteRecordSession_t* session) {
 	return;
 }
 
+uint8_t NoFsStorage::GetCarNameCode(uint32_t uid) {
+	uint32_t fAddr = _fileStorageInfo.fAddresses.at(GetIndexOfUid(uid));
+	uint8_t carCode = 0;
+	_flashDevice.W25QxxReadBytes(&carCode, fAddr + 1, CAR_NAME_CODE_SIZE);
+	return carCode;
+}
+
 etl::array<std::string, MAX_FILES_NUMBER> NoFsStorage::GetCarNames() {
 		etl::array<std::string, MAX_FILES_NUMBER> carNames;
 		for (uint8_t i = 0; i < GetNumberOfUids(); i++) {
@@ -348,6 +355,31 @@ uint8_t NoFsStorage::GetNumberOfUids() {
 
 etl::array<uint32_t, MAX_FILES_NUMBER> NoFsStorage::GetFileUids() {
 	return this -> _fileStorageInfo.fUIDs;
+}
+
+bool NoFsStorage::PrepareFilesSlotData() {
+	uint8_t uidsNumber = GetNumberOfUids();
+	if (uidsNumber == 0) {
+		return false;
+	}
+	_fileSlots.fuidsNumber = uidsNumber;
+	for (auto i = 0; i < uidsNumber; i++) {
+		_fileSlots.fuids.at(i) = _fileStorageInfo.fUIDs.at(i);
+	}
+	return true;
+}
+
+uint8_t NoFsStorage::GetCarNameBySlotIndex(uint8_t idx) {
+	return GetCarNameCode(_fileSlots.fuids.at(idx));
+} 
+
+void NoFsStorage::GetCarModelNameBySlotIndex(uint8_t idx, char* buf) {
+	GetCarModelName(_fileSlots.fuids.at(idx), buf);
+	return;
+}
+
+uint32_t NoFsStorage::GetUidByIndex(uint8_t idx) {
+	return _fileStorageInfo.fUIDs.at(idx);
 }
 
 bool NoFsStorage::IsInit() {

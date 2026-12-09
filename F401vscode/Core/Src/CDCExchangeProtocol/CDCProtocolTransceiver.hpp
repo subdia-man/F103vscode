@@ -36,10 +36,11 @@ public:
     };
 
     // Структура 16-байтового дескриптора слота во Flash (1Б марка + 8Б модель + 7Б резерв)
-    struct SlotDescriptor {
+    struct __attribute__((packed)) SlotDescriptor {
         uint8_t makeCode;
         char model[8];
-        uint8_t reserved[7];
+        uint32_t uid;
+        uint8_t reserved[3];
     };
 
     enum CDCState {
@@ -97,13 +98,13 @@ protected:
     bool OnFlashFinishWrite();
 
     // 4. Чтение 16-байтового дескриптора слота по индексу (0, 1, 2...). Вернуть false, если слотов больше нет
-    virtual bool OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotDescriptor& outDesc) { return false; }
+    bool OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotDescriptor& outDesc);
 
     // 5. Открытие выбранного слота для чтения. Вернуть размер файла в байтах (0 — если ошибка/пусто)
-    virtual uint16_t OnFlashOpenSlotForRead(uint16_t slotIndex) { return 0; }
+    uint16_t OnFlashOpenSlotForRead(uint16_t slotIndex);
 
     // 6. Чтение 60 байт файла из открытого слота по смещению offset
-    virtual bool OnFlashReadChunk(uint32_t offset, uint8_t* outData, uint8_t len) { return false; }
+    bool OnFlashReadChunk(uint32_t offset, uint8_t* outData, uint8_t len);
 
 private:
     using PacketBuffer = etl::vector<uint8_t, MaxPacketSize>;

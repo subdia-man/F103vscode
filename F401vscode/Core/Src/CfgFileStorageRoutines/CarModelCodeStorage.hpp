@@ -21,7 +21,7 @@
 
 class CarModelCodeStorage {
 
-	etl::map<uint8_t, std::string, 8> _brands;
+	etl::map<uint8_t, std::string, 20> _brands;
 
 public:
 

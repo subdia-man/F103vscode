@@ -177,6 +177,7 @@ void CDCProtocolTransceiver::ParseBuffer() {
                 case 0xBB: {
                     if (rxBuffer[2] == EndByte) {
                         _catalogNextSlotIndex = 0;
+                        _noFsStorage.PrepareFilesSlotData();
                         SetCurrentReceiveMode(UPLOAD_CATALOG);
                         EnqueueAck(true);
                     } else {
@@ -242,9 +243,15 @@ void CDCProtocolTransceiver::ParseBuffer() {
                     PacketBuffer entry;
                     entry.resize(17, 0x00);
                     entry[0] = StartByte;
-                    entry[1] = desc.makeCode;
-                    std::memcpy(&entry[2], desc.model, 8);
-                    std::memcpy(&entry[10], desc.reserved, 7);
+					entry[1] = desc.makeCode;
+					std::memcpy(&entry[2], desc.model, sizeof(desc.model));
+					// Байты 10..13: 4-байтовый UID (Big-Endian)
+					entry[10] = static_cast<uint8_t>((desc.uid >> 24) & 0xFF);
+					entry[11] = static_cast<uint8_t>((desc.uid >> 16) & 0xFF);
+					entry[12] = static_cast<uint8_t>((desc.uid >> 8)  & 0xFF);
+					entry[13] = static_cast<uint8_t>(desc.uid & 0xFF);
+					// Байты 14..16: оставшиеся 3 резервных байта
+					std::memcpy(&entry[14], desc.reserved, sizeof(desc.reserved));
                     EnqueueTxPacket(entry);
 
                     _catalogNextSlotIndex++;
@@ -306,5 +313,26 @@ bool CDCProtocolTransceiver::OnFlashWriteChunk(uint16_t packetIndex, const uint8
 }
 
 bool CDCProtocolTransceiver::OnFlashFinishWrite() { 
+	return true; 
+}
+
+bool CDCProtocolTransceiver::OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotDescriptor& outDesc) {
+	outDesc.makeCode = _noFsStorage.GetCarNameBySlotIndex(slotIndex);
+	if(outDesc.makeCode == 0) {
+		return false;
+	}
+	_noFsStorage.GetCarModelNameBySlotIndex(slotIndex, outDesc.model);
+	outDesc.uid = _noFsStorage.GetUidByIndex(slotIndex);
+	return true; 
+}
+
+uint16_t CDCProtocolTransceiver::OnFlashOpenSlotForRead(uint16_t slotIndex) { 
+	return _noFsStorage.StartNewCfgRead(_noFsStorage.GetUidByIndex(slotIndex)); 
+}
+    
+bool CDCProtocolTransceiver::OnFlashReadChunk(uint32_t offset, uint8_t* outData, uint8_t len) {
+	if(_noFsStorage.ReadCfgRecordNextPart(outData, len) != 0) {
+		return false;
+	}
 	return true; 
 }
