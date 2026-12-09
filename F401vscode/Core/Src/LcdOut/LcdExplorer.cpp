@@ -60,6 +60,10 @@ void LcdExplorer::DrawFileDeleteModalView() {
 }
 
 void LcdExplorer::DrawScreenViewSystemInit() {
+	//2000 ms awaiting for USB init
+	const TickType_t usbTimeoutTicks = pdMS_TO_TICKS(2000);
+	const TickType_t usbStartTick = xTaskGetTickCount();
+
   	WriteNewTextLine(8, Third, "ECU OBD II emulator");
   	LcdExplorerDelay(1000);
 
@@ -69,9 +73,13 @@ void LcdExplorer::DrawScreenViewSystemInit() {
   	LcdExplorerDelay(700);
 	
   	WriteNewTextLine(8, Sixth, "Await for USB init");
-  	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCFree) {
-  		//implement some timer here
-  	}
+  	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCProtocolTransceiver::CDCFree) {
+    	if ((xTaskGetTickCount() - usbStartTick) >= usbTimeoutTicks) {
+        	//insert some error msg here
+        	break;
+    	}
+    	vTaskDelay(pdMS_TO_TICKS(5));
+	}
   	DrawLoading(INIT_LOAD_LINE_30_PERCENTS);
   	LcdExplorerDelay(500);
 

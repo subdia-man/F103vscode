@@ -265,16 +265,20 @@ extern uint32_t cdc_global_rx_length;
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-  if (*Len > 0) {
-        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+  if (Buf != NULL && Len != NULL && *Len > 0)
+  {
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+
+    // 1. СРАЗУ кладем принятый пакет в очередь rxQueue (внутри прерывания USB!),
+    // пока драйвер USB не начал принимать следующий пакет поверх буфера.
+    setRxBufferToQueue(Buf, *Len);
   }
 
-  cdc_is_something_received_flag_set();
-  
-  memcpy(cdc_global_rx_buffer, Buf, *Len);
-  cdc_global_rx_length = *Len;
-  USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
+  // 2. Явно возвращаем базовый приёмный буфер UserRxBufferFS (а не &Buf[0], 
+  // который в некоторых версиях HAL может быть смещён) и разрешаем приём следующего пакета.
+  USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
+
   return (USBD_OK);
   /* USER CODE END 6 */
 }
