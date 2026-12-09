@@ -10,6 +10,7 @@ int8_t NoFsStorage::Init() {
 		return RES_FAIL;
 	}
 	_flashDeviceInfo = GetDeviceInfo();
+	//_flashDevice.W25QxxEraseChip();
 	if (InitStorageInfo() != RES_OK) {
 		return RES_FAIL;
 	}

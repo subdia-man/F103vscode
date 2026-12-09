@@ -177,19 +177,19 @@ int main(void) {
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
-  osThreadDef(cdcTxRxTask, StartCdcTxRxTask, osPriorityNormal, 0, 128);
+  osThreadDef(cdcTxRxTask, StartCdcTxRxTask, osPriorityNormal, 0, 512);
   cdcTxRxTaskHandle = osThreadCreate(osThread(cdcTxRxTask), NULL);
 
-  osThreadDef(cdcProcessTask, StartCdcProcessTask, osPriorityNormal, 0, 128);
+  osThreadDef(cdcProcessTask, StartCdcProcessTask, osPriorityNormal, 0, 1024);
   cdcProcessTaskHandle = osThreadCreate(osThread(cdcProcessTask), NULL);
 
-  osThreadDef(lcdProcessTask, StartLcdProcessTask, osPriorityNormal, 0, 448);
+  osThreadDef(lcdProcessTask, StartLcdProcessTask, osPriorityNormal, 0, 1024);
   lcdProcessTaskHandle = osThreadCreate(osThread(lcdProcessTask), NULL);
 
-  osThreadDef(kbdProcessTask, StartKeyboardProcessTask, osPriorityNormal, 0, 128);
+  osThreadDef(kbdProcessTask, StartKeyboardProcessTask, osPriorityNormal, 0, 512);
   kbdProcessTaskHandle = osThreadCreate(osThread(kbdProcessTask), NULL);
 
-  osThreadDef(canRxTask, CanRxTask, osPriorityNormal, 0, 128);
+  osThreadDef(canRxTask, CanRxTask, osPriorityNormal, 0, 512);
   canProcessTaskHandle = osThreadCreate(osThread(canRxTask), NULL);
   
   /* USER CODE END RTOS_THREADS */
@@ -488,6 +488,18 @@ void StartDefaultTask(void const * argument) {
 }
 
 /* USER CODE BEGIN 6 */
+extern "C" {
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
+  taskDISABLE_INTERRUPTS();
+  for (;;);   // поставь сюда брейкпоинт: pcTaskName = имя виновника
+}
+
+void vApplicationMallocFailedHook(void) {
+  taskDISABLE_INTERRUPTS();
+  for (;;);   // брейкпоинт: куча кончилась
+}
+}
+
 void StartCdcTxRxTask(void const * argument) {
   for(;;) {
     _cdcProtocolTransceiver.Transmit();
@@ -505,12 +517,14 @@ void StartCdcProcessTask(void const * argument) {
 void StartLcdProcessTask(void const * argument) {
   for(;;) {
     _lcdExplorer.ProcessLcdState();
+    osDelay(2);
   }
 }
 
 void StartKeyboardProcessTask(void const * argument) {
   for(;;) {
     _lcdKeyController.Step();
+    osDelay(5);
   }
 }
 

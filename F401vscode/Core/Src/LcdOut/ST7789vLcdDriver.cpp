@@ -274,7 +274,8 @@ void ST7789vLcdDriver::WriteCommand(uint8_t cmd) {
 }
 
 void ST7789vLcdDriver::WriteData(uint8_t* buff, size_t buff_size) {
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
+	HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
 
     while (buff_size > 0) {
         uint16_t chunk_size = (buff_size > 65535) ? 65535 : static_cast<uint16_t>(buff_size);
@@ -287,6 +288,7 @@ void ST7789vLcdDriver::WriteData(uint8_t* buff, size_t buff_size) {
         #endif
         buff += chunk_size;
         buff_size -= chunk_size;
+         HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
     }
 }
 

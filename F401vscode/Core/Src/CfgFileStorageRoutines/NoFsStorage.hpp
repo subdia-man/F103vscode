@@ -9,7 +9,7 @@
 
 //related to the storage info
 #define STORAGE_INFO_HEADER			0xAAAA
-#define MAX_STORAGE_INFO_SIZE 		256
+#define MAX_STORAGE_INFO_SIZE 		696
 #define STORAGE_INFO_SECTOR	 		0
 #define STORAGE_INFO_PAGE			0
 #define MAX_FILES_NUMBER 			64

@@ -259,6 +259,7 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   * @retval Result of the operation: USBD_OK if all operations are OK else USBD_FAIL
   */
 extern void cdc_is_something_received_flag_set();
+extern void setRxBufferToQueue(uint8_t *Buf, uint32_t Len);
 extern uint8_t cdc_global_rx_buffer[68];
 extern uint32_t cdc_global_rx_length;
 
