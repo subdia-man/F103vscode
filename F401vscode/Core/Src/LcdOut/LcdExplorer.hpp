@@ -52,7 +52,7 @@ public:
 
 	LcdExplorer(LcdOutStateMachine& lcdOutStateMachine) : _lcdStateMachine(&lcdOutStateMachine) {}
 	~LcdExplorer() {}
-
+	void OnStorageUpdated();
 	void Init();
 	void ProcessLcdState();
 	void WriteNewTextLine(uint8_t indentx, LCD_Line line, char* text);

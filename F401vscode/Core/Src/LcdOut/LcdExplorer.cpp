@@ -13,6 +13,11 @@ extern CDCProtocolTransceiver _cdcProtocolTransceiver;
 extern NoFsStorage _noFsStorage;
 extern MCP2515CAN _mcp2515Can;
 
+void LcdExplorer::OnStorageUpdated() {
+	_lcdStateMachine->SetState(LcdOutState::FilesView);
+    return;
+}
+
 void LcdExplorer::Init() {
 	_lcdDriver.Init();
 	memset (&_filesView, 0, sizeof(_filesView));
