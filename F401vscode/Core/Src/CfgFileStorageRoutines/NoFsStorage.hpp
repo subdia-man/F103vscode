@@ -11,7 +11,7 @@
 #define MAX_STORAGE_INFO_SIZE 		256
 #define STORAGE_INFO_SECTOR	 		0
 #define STORAGE_INFO_PAGE			0
-#define MAX_FILES_NUMBER 			20
+#define MAX_FILES_NUMBER 			64
 #define MAX_SECTOR_CYCLES_NUMBER 	100000
 #define RESERVED_WORDS				11
 
@@ -62,6 +62,12 @@ typedef struct {
 	bool isOpened;
 } DeleteRecordSession_t;
 
+typedef struct {
+	etl::array<uint32_t, MAX_FILES_NUMBER> fuids;
+	uint8_t fuidsNumber = 0;
+	uint8_t slotCounter = 0;
+} FileSlots_t;
+
 class NoFsStorage {
 
 	uint8_t _rwxBuffer[MAX_BUFFER_RWX_SIZE];
@@ -72,6 +78,7 @@ class NoFsStorage {
 	DeleteRecordSession_t _deleteSession;
 	bool _isInit = false;
 	CarModelCodeStorage _carModelCodeStorage;
+	FileSlots_t _fileSlots;
 
 public:
 	NoFsStorage() {}
@@ -87,6 +94,7 @@ public:
 
 	int8_t DeleteRecord(uint32_t uid = 0);
 
+	uint8_t GetCarNameCode(uint32_t uid);
 	etl::array<std::string, MAX_FILES_NUMBER> GetCarNames();
 	void GetCarModelName(uint32_t uid, char* data);
 
@@ -95,6 +103,11 @@ public:
 
 	bool IsInit();
 	uint8_t GetIndexOfUid(uint32_t fileUid);
+	uint32_t GetUidByIndex(uint8_t idx);
+	bool PrepareFilesSlotData();
+	uint8_t GetCarNameBySlotIndex(uint8_t idx);
+	void GetCarModelNameBySlotIndex(uint8_t idx, char* buf);
+
 
 private:
 	w25qxx_t GetDeviceInfo();

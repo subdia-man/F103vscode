@@ -1,3 +1,6 @@
+#ifndef FILE_UID_GENERATOR_H
+#define FILE_UID_GENERATOR_H
+
 #include "alglibmisc.h"
 #include "ap.h"
 
@@ -12,3 +15,5 @@ public:
     	return randval;
 	}
 };
+
+#endif

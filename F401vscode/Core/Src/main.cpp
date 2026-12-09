@@ -542,14 +542,15 @@ void StartDefaultTask(void const * argument) {
 /* USER CODE BEGIN 6 */
 void StartCdcTxRxTask(void const * argument) {
   for(;;) {
-    _cdcProtocolTransceiver.Receive();
     _cdcProtocolTransceiver.Transmit();
+    osDelay(1); // Отдаём процессор другим задачам, пока нет данных на отправку
   }
 }
 
 void StartCdcProcessTask(void const * argument) {
   for(;;) {
     _cdcProtocolTransceiver.Process();
+    osDelay(1); // Отдаём процессор, пока очередь приёма пуста
   }
 }
 

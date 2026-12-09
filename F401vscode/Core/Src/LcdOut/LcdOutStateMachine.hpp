@@ -1,3 +1,5 @@
+#ifndef LCD_OUT_STATE_MACHINE_H
+#define LCD_OUT_STATE_MACHINE_H
 
 enum LcdOutState {
 	Deinitted,
@@ -25,3 +27,5 @@ public:
 		return this -> _currentState;
 	}
 };
+
+#endif

@@ -1,25 +1,45 @@
-
-#include <stdint.h>
+#include "main.h"
+#include "usbd_cdc_if.h"
 #include <stdbool.h>
+#include <string.h>
 
-uint8_t cdc_global_rx_buffer[68];
-uint32_t cdc_global_rx_length = 0;
-bool cdc_is_something_received = false;
+extern void pushRxDataToQueue(uint8_t *Buf, uint32_t Len);
 
-void cdc_is_something_received_flag_set();
-void cdc_is_something_received_flag_reset();
-bool is_cdc_something_received_flag_set();
+static uint8_t UsartTxBuffer[64];
+static uint16_t UsartTxLen = 0;
+static volatile bool isNeedTransmit = false;
 
-void cdc_is_something_received_flag_set() {
-  cdc_is_something_received = true;
-  return;
+void setUsartTxFlag(void)
+{
+    isNeedTransmit = true;
 }
 
-void cdc_is_something_received_flag_reset() {
-  cdc_is_something_received = false;
-  return;
+void setUsartTxBuffer(uint8_t *Buf, uint16_t Len)
+{
+    if (Len > sizeof(UsartTxBuffer))
+    {
+        Len = sizeof(UsartTxBuffer);
+    }
+    memcpy(UsartTxBuffer, Buf, Len);
+    UsartTxLen = Len;
+    setUsartTxFlag();
 }
 
-bool is_cdc_something_received_flag_set() {
-	return cdc_is_something_received;
+void transmitToUsart(void)
+{
+    if (isNeedTransmit && UsartTxLen > 0)
+    {
+        if (CDC_Transmit_FS(UsartTxBuffer, UsartTxLen) == USBD_OK)
+        {
+            isNeedTransmit = false;
+            UsartTxLen = 0;
+        }
+    }
+}
+
+void setRxBufferToQueue(uint8_t *Buf, uint32_t Len)
+{
+    // Больше НЕ вызываем здесь setUsartTxFlag()!
+    // Флаг передачи поднимется только тогда, когда парсер реально положит ответ в UsartTxBuffer.
+    pushRxDataToQueue(Buf, Len);
 }

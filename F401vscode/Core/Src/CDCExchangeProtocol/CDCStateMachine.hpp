@@ -5,8 +5,11 @@ enum CDCState {
 	CDCDisconnected,
 	CDCFree,
 	CDCCommandAwaiting,
-	CDCFileInfoTransmitting,
+	CDCFilesInfoTransmitting,
+	CDCFileMetaDataReceiving,
 	CDCFileReceiving,
+	CDCFileReceivingFinished,
+	CDCFileMetaDataTransmitting,
 	CDCFileTransmitting
 };
 
