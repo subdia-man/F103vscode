@@ -38,7 +38,6 @@ BUILD_DIR = build
 C_SOURCES =  \
 Core/Src/ExternInstances.c \
 Core/Src/freertos.c \
-Core/Src/ssd1306.c \
 Core/Src/stm32f4xx_it.c \
 Core/Src/stm32f4xx_hal_msp.c \
 Core/Src/stm32f4xx_hal_timebase_tim.c \
@@ -87,9 +86,6 @@ Core/Src/syscalls.c \
 CPP_SOURCES =  \
 Core/Src/main.cpp \
 Core/Src/LcdGraphics.cpp \
-Core/Src/CDCExchangeProtocol/CDCCoder.cpp \
-Core/Src/CDCExchangeProtocol/CDCDecoder.cpp \
-Core/Src/CDCExchangeProtocol/CDCParser.cpp \
 Core/Src/CDCExchangeProtocol/CDCProtocolFormer.cpp \
 Core/Src/CDCExchangeProtocol/CDCProtocolTransceiver.cpp \
 Core/Src/CfgFileStorageRoutines/W25Q128Driver.cpp \

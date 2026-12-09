@@ -1,7 +1,5 @@
 #include "CDCProtocolFormer.hpp"
 
-
-
 bool CDCProtocolFormer::IsItCommand(uint8_t cmd) {
 	if ((cmd == CDCCommands::SendConfig) || (cmd == CDCCommands::CatchConfig) ||
 		(cmd == CDCCommands::GetCfgFileByIndex) || (cmd == CDCCommands::GetTheNextCfgFileInfo)) {

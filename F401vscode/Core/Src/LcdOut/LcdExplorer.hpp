@@ -4,7 +4,6 @@
 #include <string>
 #include "etl/map.h"
 #include "ButtonDrawerAnimator.hpp"
-#include "ssd1306.h"
 #include "ST7789vLcdDriver.hpp"
 #include "LcdGraphics.h"
 #include "LcdOutStateMachine.hpp"
