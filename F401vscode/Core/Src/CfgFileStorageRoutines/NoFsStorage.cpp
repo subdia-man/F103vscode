@@ -61,6 +61,9 @@ int8_t NoFsStorage::WriteStorageInfo(StorageStruct_t* info) {
 	_flashDevice.W25QxxEraseSector(STORAGE_INFO_SECTOR);
 	info->cyclesCounter++;
 	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE, 0, 0);
+	if (_onStorageUpdatedCb.is_valid()) {
+    	_onStorageUpdatedCb();
+	}
 	return RES_OK;
 }
 

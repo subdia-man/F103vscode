@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include "W25Q128Driver.hpp"
+#include "etl/delegate.h"
 #include "etl/vector.h"
 #include "CarModelCodeStorage.hpp"
 
@@ -84,6 +85,11 @@ public:
 	NoFsStorage() {}
 	~NoFsStorage() {}
 
+	using StorageUpdatedCallback = etl::delegate<void()>;
+	void SetOnStorageUpdatedCallback(StorageUpdatedCallback cb) {
+        _onStorageUpdatedCb = cb;
+    }
+
 	int8_t Init();
 
 	int8_t StartNewCfgRecord(uint32_t uid = 0, uint16_t cfgRecordSize = 0);
@@ -110,6 +116,7 @@ public:
 
 
 private:
+	StorageUpdatedCallback _onStorageUpdatedCb;
 	w25qxx_t GetDeviceInfo();
 	int8_t InitStorageInfo();
 	StorageStruct_t CreateNewStorageInfo();

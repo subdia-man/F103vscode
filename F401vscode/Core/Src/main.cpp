@@ -198,7 +198,12 @@ int main(void) {
   _lcdExplorer.Init();
   
   /* USER CODE END 2 */
-
+  /* USER CODE BEGIN CALLBACKS */
+  _noFsStorage.SetOnStorageUpdatedCallback(
+    etl::delegate<void()>::create<LcdExplorer, &LcdExplorer::OnStorageUpdated>(_lcdExplorer)
+  );
+  /* USER CODE END CALLBACKS */
+  
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
   /* USER CODE END RTOS_MUTEX */
