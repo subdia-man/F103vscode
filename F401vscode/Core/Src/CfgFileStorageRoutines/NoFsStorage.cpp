@@ -62,9 +62,6 @@ int8_t NoFsStorage::WriteStorageInfo(StorageStruct_t* info) {
 	_flashDevice.W25QxxEraseSector(STORAGE_INFO_SECTOR);
 	info->cyclesCounter++;
 	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE, 0, 0);
-	if (_onStorageUpdatedCb.is_valid()) {
-    	_onStorageUpdatedCb();
-	}
 	return RES_OK;
 }
 
@@ -203,6 +200,9 @@ void NoFsStorage::CloseRecordSession(RecordSession_t* session) {
 	WriteStorageInfo(&_fileStorageInfo);
 	//reset session
 	ResetRecordSession(session);
+	if (_onStorageUpdatedCb.is_valid()) {
+    	_onStorageUpdatedCb();
+	}
 	return;
 }
 
@@ -308,7 +308,7 @@ void NoFsStorage::ResetDeleteSession(DeleteRecordSession_t* session) {
 uint8_t NoFsStorage::GetCarNameCode(uint32_t uid) {
 	uint32_t fAddr = _fileStorageInfo.fAddresses.at(GetIndexOfUid(uid));
 	uint8_t carCode = 0;
-	_flashDevice.W25QxxReadBytes(&carCode, fAddr + 1, CAR_NAME_CODE_SIZE);
+	_flashDevice.W25QxxReadBytes(&carCode, fAddr, CAR_NAME_CODE_SIZE);
 	return carCode;
 }
 
@@ -323,13 +323,13 @@ etl::array<std::string, MAX_FILES_NUMBER> NoFsStorage::GetCarNames() {
 std::string NoFsStorage::GetCarName(uint32_t fileUid) {
 	uint32_t fAddr = _fileStorageInfo.fAddresses.at(GetIndexOfUid(fileUid));
 	uint8_t carCode = 0;
-	_flashDevice.W25QxxReadBytes(&carCode, fAddr + 1, CAR_NAME_CODE_SIZE);
+	_flashDevice.W25QxxReadBytes(&carCode, fAddr, CAR_NAME_CODE_SIZE);
 	return _carModelCodeStorage.GetBrand(carCode);
 }
 
 void NoFsStorage::GetCarModelName(uint32_t uid, char* data) {
 	uint32_t fAddr = _fileStorageInfo.fAddresses.at(GetIndexOfUid(uid));
-	_flashDevice.W25QxxReadBytes((uint8_t*)data, fAddr + 2, CAR_MODEL_NAME_SIZE);
+	_flashDevice.W25QxxReadBytes((uint8_t*)data, fAddr + 1, CAR_MODEL_NAME_SIZE);
 	return;
 }
 

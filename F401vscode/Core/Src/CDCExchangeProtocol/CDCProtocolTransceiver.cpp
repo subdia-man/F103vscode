@@ -317,13 +317,18 @@ bool CDCProtocolTransceiver::OnFlashFinishWrite() {
 }
 
 bool CDCProtocolTransceiver::OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotDescriptor& outDesc) {
-	outDesc.makeCode = _noFsStorage.GetCarNameBySlotIndex(slotIndex);
-	if(outDesc.makeCode == 0) {
-		return false;
-	}
-	_noFsStorage.GetCarModelNameBySlotIndex(slotIndex, outDesc.model);
-	outDesc.uid = _noFsStorage.GetUidByIndex(slotIndex);
-	return true; 
+	uint32_t uidsNumber = _noFsStorage.GetNumberOfUids();
+    if (slotIndex >= uidsNumber) {
+        return false;
+    }
+    uint32_t uid = _noFsStorage.GetUidByIndex(slotIndex);
+    if (uid == 0) {
+        return false;
+    }
+    outDesc.makeCode = _noFsStorage.GetCarNameBySlotIndex(slotIndex);
+    _noFsStorage.GetCarModelNameBySlotIndex(slotIndex, outDesc.model);
+    outDesc.uid = uid;
+    return true;
 }
 
 uint16_t CDCProtocolTransceiver::OnFlashOpenSlotForRead(uint16_t slotIndex) { 
