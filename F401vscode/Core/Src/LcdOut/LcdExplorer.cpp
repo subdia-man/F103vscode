@@ -156,7 +156,7 @@ std::string LcdExplorer::GetCarNameAndModel(uint8_t uidIndex) {
 	char buf[CAR_MODEL_NAME_SIZE];
 	memset(buf, 0, CAR_MODEL_NAME_SIZE);
 	_noFsStorage.GetCarModelName(_noFsStorage.GetFileUids().at(uidIndex), buf);
-	BufferToChar(buf, CAR_MODEL_NAME_SIZE);
+	//BufferToChar(buf, CAR_MODEL_NAME_SIZE); //breaks all ASCII
 	std::string fullString = carName
 							.append(" ", 1)
 							.append(buf, CAR_MODEL_NAME_SIZE);

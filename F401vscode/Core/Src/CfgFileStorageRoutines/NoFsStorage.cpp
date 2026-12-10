@@ -24,13 +24,17 @@ w25qxx_t NoFsStorage::GetDeviceInfo() {
 
 int8_t NoFsStorage::InitStorageInfo() {
 	//check zero page for some data
-	if (_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE, 0)) {
+	if (_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE0, 0) ||
+		_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE1, 0) ||
+		_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE2, 0)) {
 		_fileStorageInfo = CreateNewStorageInfo();
 		WriteStorageInfo(&_fileStorageInfo);
 		return RES_OK;
 	} 
 	//read zero page
-	_flashDevice.W25QxxReadPage(_rwxBuffer, STORAGE_INFO_PAGE, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer, STORAGE_INFO_PAGE0, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer + 256, STORAGE_INFO_PAGE1, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer + 512, STORAGE_INFO_PAGE2, 0, 0);
 	//search header
 	uint32_t checkHeader = (_rwxBuffer[0] << 8) | _rwxBuffer[1];
 	if (checkHeader != STORAGE_INFO_HEADER) {
@@ -61,7 +65,9 @@ int8_t NoFsStorage::WriteStorageInfo(StorageStruct_t* info) {
 	//erase zero sector
 	_flashDevice.W25QxxEraseSector(STORAGE_INFO_SECTOR);
 	info->cyclesCounter++;
-	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE0, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info + 256, STORAGE_INFO_PAGE1, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info + 512, STORAGE_INFO_PAGE2, 0, 0);
 	return RES_OK;
 }
 
