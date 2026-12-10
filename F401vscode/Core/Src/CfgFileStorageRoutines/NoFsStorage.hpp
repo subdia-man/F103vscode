@@ -93,6 +93,7 @@ public:
     }
 
 	int8_t Init();
+	bool IsInit();
 
 	int8_t StartNewCfgRecord(uint32_t uid = 0, uint16_t cfgRecordSize = 0);
 	int8_t WriteCfgRecordNextPart(uint8_t* data, size_t size);
@@ -106,12 +107,12 @@ public:
 	etl::array<std::string, MAX_FILES_NUMBER> GetCarNames();
 	void GetCarModelName(uint32_t uid, char* data);
 
-	etl::array<uint32_t, MAX_FILES_NUMBER> GetFileUids();
-	uint8_t GetNumberOfUids();
-
-	bool IsInit();
-	uint8_t GetIndexOfUid(uint32_t fileUid);
 	uint32_t GetUidByIndex(uint8_t idx);
+	uint8_t GetIndexOfUid(uint32_t fileUid);
+	uint8_t GetNumberOfUids();
+	etl::array<uint32_t, MAX_FILES_NUMBER> GetFileUids();
+	bool IsUniqueUid(uint32_t uid);
+	
 	bool PrepareFilesSlotData();
 	uint8_t GetCarNameBySlotIndex(uint8_t idx);
 	void GetCarModelNameBySlotIndex(uint8_t idx, char* buf);

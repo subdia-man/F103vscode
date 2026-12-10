@@ -339,6 +339,10 @@ void NoFsStorage::GetCarModelName(uint32_t uid, char* data) {
 	return;
 }
 
+uint32_t NoFsStorage::GetUidByIndex(uint8_t idx) {
+	return _fileStorageInfo.fUIDs.at(idx);
+}
+
 uint8_t NoFsStorage::GetIndexOfUid(uint32_t fileUid) {
 	uint8_t fIndex = 0;
 	for (uint8_t i = 0; i < MAX_FILES_NUMBER; i++) {
@@ -367,6 +371,16 @@ etl::array<uint32_t, MAX_FILES_NUMBER> NoFsStorage::GetFileUids() {
 	return this -> _fileStorageInfo.fUIDs;
 }
 
+bool NoFsStorage::IsUniqueUid(uint32_t uid) {
+	uint8_t uidsNum = GetNumberOfUids();
+	for (auto i = 0; i < uidsNum; i++) {
+		if (uid == GetUidByIndex(i)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 bool NoFsStorage::PrepareFilesSlotData() {
 	uint8_t uidsNumber = GetNumberOfUids();
 	if (uidsNumber == 0) {
@@ -386,10 +400,6 @@ uint8_t NoFsStorage::GetCarNameBySlotIndex(uint8_t idx) {
 void NoFsStorage::GetCarModelNameBySlotIndex(uint8_t idx, char* buf) {
 	GetCarModelName(_fileSlots.fuids.at(idx), buf);
 	return;
-}
-
-uint32_t NoFsStorage::GetUidByIndex(uint8_t idx) {
-	return _fileStorageInfo.fUIDs.at(idx);
 }
 
 bool NoFsStorage::IsInit() {
