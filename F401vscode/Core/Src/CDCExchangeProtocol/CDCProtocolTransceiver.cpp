@@ -274,10 +274,17 @@ void CDCProtocolTransceiver::ParseBuffer() {
 					SetCurrentReceiveMode(DEFAULT);
 					EnqueueAck(false);
 				}
-			} else {
-				SetCurrentReceiveMode(DEFAULT);
-				EnqueueAck(false);
-			}
+			} 
+			 // Удаление слота пользователем: [0xAA, 0xB3, SlotH, SlotL, 0x06]
+            else if (rxBuffer.size() >= 5 && rxBuffer[1] == 0xB3 && rxBuffer[4] == EndByte) {
+                uint16_t selectedSlot = (static_cast<uint16_t>(rxBuffer[2]) << 8) | rxBuffer[3];
+                bool deleted = OnFlashDeleteSlot(selectedSlot);
+                SetCurrentReceiveMode(DEFAULT);
+                EnqueueAck(deleted);
+            } else {
+                SetCurrentReceiveMode(DEFAULT);
+                EnqueueAck(false);
+            }
 		} break;
 		// Режим пошаговой передачи 64-байтовых пакетов файла в ПК после каждого ACK
 		case UPLOAD_FILE: {
@@ -338,7 +345,14 @@ bool CDCProtocolTransceiver::OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotD
 uint16_t CDCProtocolTransceiver::OnFlashOpenSlotForRead(uint16_t slotIndex) { 
 	return _noFsStorage.StartNewCfgRead(_noFsStorage.GetUidByIndex(slotIndex)); 
 }
-    
+
+bool CDCProtocolTransceiver::OnFlashDeleteSlot(uint16_t slotIndex) {
+	if(_noFsStorage.DeleteRecord(_noFsStorage.GetUidByIndex(slotIndex)) != 0) {
+		return false;
+	}
+	return true;
+}
+   
 bool CDCProtocolTransceiver::OnFlashReadChunk(uint32_t offset, uint8_t* outData, uint8_t len) {
 	if(_noFsStorage.ReadCfgRecordNextPart(outData, len) != 0) {
 		return false;

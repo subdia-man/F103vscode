@@ -85,25 +85,13 @@ public:
     }
 
 protected:
-    // --- Виртуальные хуки для работы с твоей SPI Flash на 128 Мбит ---
-    // Переопредели их в классе-наследнике (или впиши вызовы драйвера Flash прямо в .cpp)
-
-    // 1. Подготовка Flash к записи нового файла (например, стирание сектора/блока)
+ 
     bool OnFlashPrepareWrite(uint16_t fileSize, uint16_t totalPackets);
-
-    // 2. Запись очередного 60-байтового куска файла (packetIndex = 0 .. totalPackets - 1)
     bool OnFlashWriteChunk(uint16_t packetIndex, const uint8_t* data, uint8_t len);
-
-    // 3. Финализация записи файла во Flash (обновление таблицы слотов)
     bool OnFlashFinishWrite();
-
-    // 4. Чтение 16-байтового дескриптора слота по индексу (0, 1, 2...). Вернуть false, если слотов больше нет
     bool OnFlashReadSlotDescriptor(uint16_t slotIndex, SlotDescriptor& outDesc);
-
-    // 5. Открытие выбранного слота для чтения. Вернуть размер файла в байтах (0 — если ошибка/пусто)
     uint16_t OnFlashOpenSlotForRead(uint16_t slotIndex);
-
-    // 6. Чтение 60 байт файла из открытого слота по смещению offset
+    bool OnFlashDeleteSlot(uint16_t slotIndex);
     bool OnFlashReadChunk(uint32_t offset, uint8_t* outData, uint8_t len);
 
 private:
