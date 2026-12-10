@@ -32,6 +32,7 @@
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
 #include "MCP2515CAN.hpp"
 #include "OBDIICanInterfaceRespondent.hpp"
+#include "ObdBtGateway.hpp"
 
 /* USER CODE END Includes */
 
@@ -55,6 +56,7 @@ SPI_HandleTypeDef hspi1;
 SPI_HandleTypeDef hspi2;
 SPI_HandleTypeDef hspi3;
 DMA_HandleTypeDef hdma_spi1_tx;
+UART_HandleTypeDef huart1;
 
 osThreadId defaultTaskHandle;
 /* USER CODE BEGIN PV */
@@ -79,6 +81,8 @@ ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _ButtonDrawerAnimator);
 MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
+HC06BTDriver _btDriver;
+ObdBtGateway _obdBtGateway(_btDriver);
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/

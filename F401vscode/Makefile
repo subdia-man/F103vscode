@@ -98,6 +98,8 @@ Core/Src/LcdOut/font8x16.cpp \
 Core/Src/LcdOut/ButtonDrawerAnimator.cpp \
 Core/Src/OBDII/MCP2515CAN.cpp\
 Core/Src/OBDII/OBDIICanInterfaceRespondent.cpp\
+Core/Src/ObdBtGateway/HC06BTDriver.cpp\
+Core/Src/ObdBtGateway/ObdBtGateway.cpp\
 libs/alglib/src/diffequations.cpp \
 libs/alglib/src/alglibmisc.cpp \
 libs/alglib/src/ap.cpp \
@@ -196,6 +198,7 @@ CPP_INCLUDES =  \
 -ICore/Src/CDCExchangeProtocol \
 -ICore/Src/CfgFileStorageRoutines\
 -ICore/Src/OBDII\
+-ICore/Src/ObdBtGateway\
 -IUSB_DEVICE/App \
 -IUSB_DEVICE/Target \
 -IDrivers/STM32F4xx_HAL_Driver/Inc \
