@@ -143,7 +143,8 @@ public:
 	lcdButton GetButtonByName(char* name);
 
 	void ShowConnectedTo(RadioConnectionDataSource dataSource, status status);
-	
+	void DrawConnectionBadges(uint8_t activeMask);
+
 	status GetStatus() {
 		return _statusConnected;
 	}
