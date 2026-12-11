@@ -295,3 +295,46 @@ void ButtonDrawerAnimator::ClearArea(uint16_t startx, uint16_t finishx, uint8_t 
 	FillArea(startx, finishx, starty, finishy, _lcdGraphics->GetBackgroundColor());
 	return;
 }
+
+void ButtonDrawerAnimator::DrawConnectionBadges(uint8_t activeMask) {
+	const uint16_t startX = 202; // 202 + 34 + 4 + 34 + 4 + 34 = 312 (идеально до правого края 319)
+	const uint8_t  startY = 4;
+	const uint16_t badgeW = 34;
+	const uint8_t  badgeH = 21;
+	const uint8_t  gap    = 4;
+
+	struct BadgeItem {
+		const char* label;
+		bool active;
+	};
+
+	// Если активен K-Line (а CAN не активен), средний бейдж показывает "K-L"
+	bool canActive   = (activeMask & CONN_CAN) != 0;
+	bool klineActive = (activeMask & CONN_KLINE) != 0;
+
+	BadgeItem badges[3] = {
+		{ "USB", (activeMask & CONN_USB) != 0 },
+		{ (!canActive && klineActive) ? "K-L" : "CAN", (canActive || klineActive) },
+		{ "BLE", (activeMask & CONN_BLE) != 0 }
+	};
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	uint8_t textY = startY + ((badgeH - _lcdGraphics->GetCurrentFontHeight()) / 2);
+
+	for (uint8_t i = 0; i < 3; i++) {
+		uint16_t bx = startX + i * (badgeW + gap);
+		uint16_t bg = badges[i].active ? UI_COLOR_BG_APP : UI_COLOR_BG_PANEL;
+		uint16_t borderColor = badges[i].active ? UI_COLOR_ACCENT_GREEN : UI_COLOR_BORDER;
+		uint16_t textColor = badges[i].active ? UI_COLOR_ACCENT_GREEN : UI_COLOR_TEXT_MUTED;
+
+		_lcdGraphics->FillRoundRect(bx, startY, badgeW, badgeH, 4, bg);
+		_lcdGraphics->DrawRoundRect(bx, startY, badgeW, badgeH, 4, borderColor);
+
+		_lcdGraphics->SetBackgroundColor(bg);
+		uint16_t textW = strlen(badges[i].label) * _lcdGraphics->GetCurrentFontWidth();
+		_lcdGraphics->SetCursor(bx + ((badgeW - textW) / 2), textY);
+		_lcdGraphics->WriteString((char*)badges[i].label, textColor);
+	}
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+}

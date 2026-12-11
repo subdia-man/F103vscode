@@ -26,6 +26,14 @@ enum RadioConnectionDataSource {
     USB
 };
 
+enum ConnectionFlags : uint8_t {
+    CONN_NONE  = 0,
+    CONN_USB   = (1 << 0), // 0x01
+    CONN_CAN   = (1 << 1), // 0x02
+    CONN_KLINE = (1 << 2), // 0x04
+    CONN_BLE   = (1 << 3)  // 0x08
+};
+
 typedef struct {
 	uint8_t id = 0;
 	uint32_t value = 0;

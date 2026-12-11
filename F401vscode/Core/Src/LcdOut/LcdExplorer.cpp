@@ -33,10 +33,10 @@ void LcdExplorer::ProcessLcdState() {
 		LoadScreenView(lcdMachineState);
 	}
 	if (_needStatusRedraw) {
-    	_needStatusRedraw = false;
-    	if (_storedLcdMachineState == LcdOutState::FilesView) {
-        _ButtonDrawerAnimator.ShowConnectedTo(_connectionSource, _ButtonDrawerAnimator.GetStatus());
-    	}
+		_needStatusRedraw = false;
+		if (_storedLcdMachineState == LcdOutState::FilesView) {
+			_ButtonDrawerAnimator.DrawConnectionBadges(_activeConnections);
+		}
 	}
 	return;
 }
@@ -171,7 +171,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 
 void LcdExplorer::DrawScreenViewFiles() {
 	DrawFileViewTable();
-	_ButtonDrawerAnimator.ShowConnectedTo(_connectionSource, _ButtonDrawerAnimator.GetStatus());
+	_ButtonDrawerAnimator.DrawConnectionBadges(_activeConnections);
 
 	_screenRowObjects.clear();
 	uint8_t count = _noFsStorage.GetNumberOfUids();
@@ -329,3 +329,19 @@ void LcdExplorer::OnUsbConnectionChanged(bool isConnected) {
         _needStatusRedraw = true;
     }
 }
+
+void LcdExplorer::SetConnectionFlag(ConnectionFlags flag, bool connected) {
+	uint8_t newMask = connected
+		? (_activeConnections | static_cast<uint8_t>(flag))
+		: (_activeConnections & ~static_cast<uint8_t>(flag));
+
+	if (_activeConnections != newMask) {
+		_activeConnections = newMask;
+		_needStatusRedraw = true;
+	}
+}
+
+void LcdExplorer::OnUsbConnectionChanged(bool isConnected) {
+	SetConnectionFlag(CONN_USB, isConnected);
+}
+

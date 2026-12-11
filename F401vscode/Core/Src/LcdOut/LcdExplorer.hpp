@@ -53,7 +53,7 @@ class LcdExplorer {
 	volatile bool _needRedraw = false; //force screen redraw
 	volatile bool _needStatusRedraw = false;
 	ModalButtonFocus _modalFocus = ModalButtonFocus::Cancel;
-	RadioConnectionDataSource _connectionSource = RadioConnectionDataSource::NotConnected;
+	uint8_t _activeConnections = CONN_NONE;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -68,6 +68,8 @@ public:
 	void OnModalNavToggle();     // Переключение фокуса Left <-> Right
 	void OnModalConfirmPress();  // Нажатие OK в модальном окне
 
+	void OnUsbConnectionChanged(bool isConnected);
+	void SetConnectionFlag(ConnectionFlags flag, bool connected);
 	void OnUsbConnectionChanged(bool isConnected);
 
 private:
