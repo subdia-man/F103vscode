@@ -319,17 +319,6 @@ void LcdExplorer::OnModalConfirmPress() {
 	_needRedraw = true;
 }
 
-void LcdExplorer::OnUsbConnectionChanged(bool isConnected) {
-    RadioConnectionDataSource newSource = isConnected
-        ? RadioConnectionDataSource::USB
-        : RadioConnectionDataSource::NotConnected;
-
-    if (_connectionSource != newSource) {
-        _connectionSource = newSource;
-        _needStatusRedraw = true;
-    }
-}
-
 void LcdExplorer::SetConnectionFlag(ConnectionFlags flag, bool connected) {
 	uint8_t newMask = connected
 		? (_activeConnections | static_cast<uint8_t>(flag))
