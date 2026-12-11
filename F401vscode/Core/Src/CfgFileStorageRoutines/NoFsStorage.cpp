@@ -260,6 +260,8 @@ void NoFsStorage::CloseReadSession(ReadSession_t* session) {
 }
 
 int8_t NoFsStorage::DeleteRecord(uint32_t uid) {
+	uint32_t uidsCount = GetNumberOfUids();
+	uint8_t slotIndex = GetIndexOfUid(uid);
 	//start new delete session and define file's data: start address, file size, start and end sectors
 	_deleteSession = StartNewDeleteSession(uid);
 	if(_deleteSession.startAddress == 0 || _deleteSession.startSector == 0 || _deleteSession.endSector == 0 ||
@@ -274,15 +276,30 @@ int8_t NoFsStorage::DeleteRecord(uint32_t uid) {
 	_fileStorageInfo.fAddresses.at(_deleteSession.currentRecordIndex) = 0;
 	_fileStorageInfo.fSizes.at(_deleteSession.currentRecordIndex) = 0;
 	_fileStorageInfo.fUIDs.at(_deleteSession.currentRecordIndex) = 0;
-	if (_fileStorageInfo.filesNumber > 0) {
-		_fileStorageInfo.filesNumber--;
-	}
 	if (_fileStorageInfo.memoryRecordedVolume > 0) {
 		_fileStorageInfo.memoryRecordedVolume -= _deleteSession.recordSize;
 	}
-	ResetDeleteSession(&_deleteSession);
+
+	//offset of all arrays containing information about the stored files!
+	for (uint32_t i = slotIndex; i + 1 < uidsCount; ++i) {
+    	_fileStorageInfo.fUIDs.at(i) = _fileStorageInfo.fUIDs.at(i+1);
+    	_fileStorageInfo.fAddresses.at(i) = _fileStorageInfo.fAddresses.at(i+1);
+    	_fileStorageInfo.fSizes.at(i)  = _fileStorageInfo.fSizes.at(i+1);
+	}
+
+	// zeroing cell on the tail (on position uidsCount - 1)
+	uint32_t lastIdx = uidsCount - 1;
+	_fileStorageInfo.fUIDs.at(lastIdx) = 0;
+	_fileStorageInfo.fAddresses.at(lastIdx) = 0;
+	_fileStorageInfo.fSizes.at(lastIdx) = 0;
+	//renew info about files number
+	_fileStorageInfo.filesNumber = GetNumberOfUids();
 	//store renewed storage info
 	WriteStorageInfo(&_fileStorageInfo);
+	ResetDeleteSession(&_deleteSession);
+	if (_onStorageUpdatedCb.is_valid()) {
+    	_onStorageUpdatedCb();
+	}
 	return RES_OK;
 }
 
