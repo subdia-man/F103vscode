@@ -8,15 +8,15 @@
 
 #define _BDA_USE_FREERTOS     1
 
-#define LCD_VIEW_BUTTON_STARTX 		20
-#define LCD_VIEW_BUTTON_FINISHX 	139
-#define LCD_VIEW_BUTTON_STARTY 		200
-#define LCD_VIEW_BUTTON_FINISHY 	229
+#define LCD_VIEW_BUTTON_STARTX 		16
+#define LCD_VIEW_BUTTON_FINISHX 	152
+#define LCD_VIEW_BUTTON_STARTY 		206
+#define LCD_VIEW_BUTTON_FINISHY 	233
 
-#define LCD_DELETE_BUTTON_STARTX 	180
-#define LCD_DELETE_BUTTON_FINISHX 	299
-#define LCD_DELETE_BUTTON_STARTY 	200
-#define LCD_DELETE_BUTTON_FINISHY 	229
+#define LCD_DELETE_BUTTON_STARTX 	167
+#define LCD_DELETE_BUTTON_FINISHX 	303
+#define LCD_DELETE_BUTTON_STARTY 	206
+#define LCD_DELETE_BUTTON_FINISHY 	233
 
 #define LCD_CONFIRM_BUTTON_STARTX 	30
 #define LCD_CONFIRM_BUTTON_FINISHX 	149
@@ -30,8 +30,8 @@
 
 #define LCD_FILE_DELETE_MODAL_STARTX 	20
 #define LCD_FILE_DELETE_MODAL_FINISHX 	299
-#define LCD_FILE_DELETE_MODAL_STARTY 	20
-#define LCD_FILE_DELETE_MODAL_FINISHY 	179
+#define LCD_FILE_DELETE_MODAL_STARTY 	24
+#define LCD_FILE_DELETE_MODAL_FINISHY 	182
 
 struct lcdButton {
 	uint16_t startx;
@@ -51,7 +51,7 @@ struct lcdButtons {
 		LCD_VIEW_BUTTON_FINISHY,
 		0, //by default
 		0,
-		"View"
+		"VIEW / LOAD"
 	};
 
 	lcdButton lcdDeleteButton = {
@@ -61,7 +61,7 @@ struct lcdButtons {
 		LCD_DELETE_BUTTON_FINISHY,
 		0, //by default
 		0,
-		"Delete"
+		"DELETE"
 	};
 
 	lcdButton lcdCancelButton = {
@@ -71,7 +71,7 @@ struct lcdButtons {
 		LCD_CANCEL_BUTTON_FINISHY,
 		0, //by default
 		0,
-		"Cancel"
+		"CANCEL"
 	};
 
 	lcdButton lcdConfirmButton = {
@@ -81,7 +81,7 @@ struct lcdButtons {
 		LCD_CONFIRM_BUTTON_FINISHY,
 		0, //by default
 		0,
-		"Confirm"
+		"CONFIRM"
 	};
 	
 };
@@ -97,11 +97,11 @@ struct modal {
 };
 
 struct status {
-	uint16_t startx = 160;
-	uint16_t finishx = 320;
-	uint8_t starty = 0;
-	uint8_t finishy;
-	char* 	constText = "Not connected";
+	uint16_t startx = 188;
+	uint16_t finishx = 317;
+	uint8_t starty = 2;
+	uint8_t finishy = 20;
+	char* 	constText = "LINK OFFLINE";
 	char* 	varText;
 	uint16_t color;
 	uint16_t warningColor;
@@ -127,6 +127,9 @@ public:
 	~ButtonDrawerAnimator() {}
 
 	void Init();
+
+	void DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, const std::string& title, uint32_t uid, bool isSelected);
+
 	void DrawButton(lcdButton button, uint16_t bgColor);
 	void AnimateButton(lcdButton button);
 	void DrawReversedButton(lcdButton button);
