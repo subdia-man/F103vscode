@@ -24,13 +24,17 @@ w25qxx_t NoFsStorage::GetDeviceInfo() {
 
 int8_t NoFsStorage::InitStorageInfo() {
 	//check zero page for some data
-	if (_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE, 0)) {
+	if (_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE0, 0) ||
+		_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE1, 0) ||
+		_flashDevice.W25QxxIsEmptyPage(STORAGE_INFO_PAGE2, 0)) {
 		_fileStorageInfo = CreateNewStorageInfo();
 		WriteStorageInfo(&_fileStorageInfo);
 		return RES_OK;
 	} 
 	//read zero page
-	_flashDevice.W25QxxReadPage(_rwxBuffer, STORAGE_INFO_PAGE, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer, STORAGE_INFO_PAGE0, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer + 256, STORAGE_INFO_PAGE1, 0, 0);
+	_flashDevice.W25QxxReadPage(_rwxBuffer + 512, STORAGE_INFO_PAGE2, 0, 0);
 	//search header
 	uint32_t checkHeader = (_rwxBuffer[0] << 8) | _rwxBuffer[1];
 	if (checkHeader != STORAGE_INFO_HEADER) {
@@ -61,7 +65,9 @@ int8_t NoFsStorage::WriteStorageInfo(StorageStruct_t* info) {
 	//erase zero sector
 	_flashDevice.W25QxxEraseSector(STORAGE_INFO_SECTOR);
 	info->cyclesCounter++;
-	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info, STORAGE_INFO_PAGE0, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info + 256, STORAGE_INFO_PAGE1, 0, 0);
+	_flashDevice.W25QxxWritePage((uint8_t*)info + 512, STORAGE_INFO_PAGE2, 0, 0);
 	return RES_OK;
 }
 
@@ -254,6 +260,8 @@ void NoFsStorage::CloseReadSession(ReadSession_t* session) {
 }
 
 int8_t NoFsStorage::DeleteRecord(uint32_t uid) {
+	uint32_t uidsCount = GetNumberOfUids();
+	uint8_t slotIndex = GetIndexOfUid(uid);
 	//start new delete session and define file's data: start address, file size, start and end sectors
 	_deleteSession = StartNewDeleteSession(uid);
 	if(_deleteSession.startAddress == 0 || _deleteSession.startSector == 0 || _deleteSession.endSector == 0 ||
@@ -268,15 +276,30 @@ int8_t NoFsStorage::DeleteRecord(uint32_t uid) {
 	_fileStorageInfo.fAddresses.at(_deleteSession.currentRecordIndex) = 0;
 	_fileStorageInfo.fSizes.at(_deleteSession.currentRecordIndex) = 0;
 	_fileStorageInfo.fUIDs.at(_deleteSession.currentRecordIndex) = 0;
-	if (_fileStorageInfo.filesNumber > 0) {
-		_fileStorageInfo.filesNumber--;
-	}
 	if (_fileStorageInfo.memoryRecordedVolume > 0) {
 		_fileStorageInfo.memoryRecordedVolume -= _deleteSession.recordSize;
 	}
-	ResetDeleteSession(&_deleteSession);
+
+	//offset of all arrays containing information about the stored files!
+	for (uint32_t i = slotIndex; i + 1 < uidsCount; ++i) {
+    	_fileStorageInfo.fUIDs.at(i) = _fileStorageInfo.fUIDs.at(i+1);
+    	_fileStorageInfo.fAddresses.at(i) = _fileStorageInfo.fAddresses.at(i+1);
+    	_fileStorageInfo.fSizes.at(i)  = _fileStorageInfo.fSizes.at(i+1);
+	}
+
+	// zeroing cell on the tail (on position uidsCount - 1)
+	uint32_t lastIdx = uidsCount - 1;
+	_fileStorageInfo.fUIDs.at(lastIdx) = 0;
+	_fileStorageInfo.fAddresses.at(lastIdx) = 0;
+	_fileStorageInfo.fSizes.at(lastIdx) = 0;
+	//renew info about files number
+	_fileStorageInfo.filesNumber = GetNumberOfUids();
 	//store renewed storage info
 	WriteStorageInfo(&_fileStorageInfo);
+	ResetDeleteSession(&_deleteSession);
+	if (_onStorageUpdatedCb.is_valid()) {
+    	_onStorageUpdatedCb();
+	}
 	return RES_OK;
 }
 
@@ -333,6 +356,10 @@ void NoFsStorage::GetCarModelName(uint32_t uid, char* data) {
 	return;
 }
 
+uint32_t NoFsStorage::GetUidByIndex(uint8_t idx) {
+	return _fileStorageInfo.fUIDs.at(idx);
+}
+
 uint8_t NoFsStorage::GetIndexOfUid(uint32_t fileUid) {
 	uint8_t fIndex = 0;
 	for (uint8_t i = 0; i < MAX_FILES_NUMBER; i++) {
@@ -361,6 +388,16 @@ etl::array<uint32_t, MAX_FILES_NUMBER> NoFsStorage::GetFileUids() {
 	return this -> _fileStorageInfo.fUIDs;
 }
 
+bool NoFsStorage::IsUniqueUid(uint32_t uid) {
+	uint8_t uidsNum = GetNumberOfUids();
+	for (auto i = 0; i < uidsNum; i++) {
+		if (uid == GetUidByIndex(i)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 bool NoFsStorage::PrepareFilesSlotData() {
 	uint8_t uidsNumber = GetNumberOfUids();
 	if (uidsNumber == 0) {
@@ -380,10 +417,6 @@ uint8_t NoFsStorage::GetCarNameBySlotIndex(uint8_t idx) {
 void NoFsStorage::GetCarModelNameBySlotIndex(uint8_t idx, char* buf) {
 	GetCarModelName(_fileSlots.fuids.at(idx), buf);
 	return;
-}
-
-uint32_t NoFsStorage::GetUidByIndex(uint8_t idx) {
-	return _fileStorageInfo.fUIDs.at(idx);
 }
 
 bool NoFsStorage::IsInit() {

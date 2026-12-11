@@ -44,6 +44,7 @@ class LcdExplorer {
 	LcdOutState _storedLcdMachineState = LcdOutState::Deinitted;
 	LcdOutStateMachine* _lcdStateMachine;
 	etl::map<LCD_Line, uint32_t, MAX_FILES_NUMBER> _screenRowObjects;
+	volatile bool _needRedraw = false; //force screen redraw
 
 	ST7789vLcdDriver _lcdDriver;
 

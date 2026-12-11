@@ -14,7 +14,7 @@ extern NoFsStorage _noFsStorage;
 extern MCP2515CAN _mcp2515Can;
 
 void LcdExplorer::OnStorageUpdated() {
-	_lcdStateMachine->SetState(LcdOutState::FilesView);
+	_needRedraw = true;
     return;
 }
 
@@ -27,9 +27,10 @@ void LcdExplorer::Init() {
 
 void LcdExplorer::ProcessLcdState() {
 	LcdOutState lcdMachineState = _lcdStateMachine->GetState(); 
-	if (lcdMachineState != _storedLcdMachineState) {
-		LoadScreenView(lcdMachineState);
+	if (lcdMachineState != _storedLcdMachineState || _needRedraw) {
+		_needRedraw = false;
 		_storedLcdMachineState = lcdMachineState;
+		LoadScreenView(lcdMachineState);
 	}
 	return;
 }
@@ -156,7 +157,7 @@ std::string LcdExplorer::GetCarNameAndModel(uint8_t uidIndex) {
 	char buf[CAR_MODEL_NAME_SIZE];
 	memset(buf, 0, CAR_MODEL_NAME_SIZE);
 	_noFsStorage.GetCarModelName(_noFsStorage.GetFileUids().at(uidIndex), buf);
-	BufferToChar(buf, CAR_MODEL_NAME_SIZE);
+	//BufferToChar(buf, CAR_MODEL_NAME_SIZE); //breaks all ASCII
 	std::string fullString = carName
 							.append(" ", 1)
 							.append(buf, CAR_MODEL_NAME_SIZE);
