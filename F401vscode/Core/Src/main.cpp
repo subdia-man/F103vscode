@@ -152,6 +152,9 @@ int main(void) {
   _noFsStorage.SetOnStorageUpdatedCallback(
     etl::delegate<void()>::create<LcdExplorer, &LcdExplorer::OnStorageUpdated>(_lcdExplorer)
   );
+  _cdcProtocolTransceiver.SetConnectionCallback(
+    CDCProtocolTransceiver::ConnectionCallback::create<LcdExplorer, &LcdExplorer::OnUsbConnectionChanged>(_lcdExplorer)
+  );
   /* USER CODE END CALLBACKS */
 
   /* USER CODE BEGIN RTOS_MUTEX */

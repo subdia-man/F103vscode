@@ -264,15 +264,16 @@ void ButtonDrawerAnimator::ShowConnectedTo(RadioConnectionDataSource dataSource,
 		_lcdGraphics->WriteString(status.constText, status.warningColor);
 		_lcdGraphics->SetBackgroundColor(prevBg);
 		return;
-	}
-
-	if (dataSource == RadioConnectionDataSource::CAN) {
+	} else if (dataSource == RadioConnectionDataSource::CAN) {
 		status.varText = (char*)"CAN";
 	} else if (dataSource == RadioConnectionDataSource::Kline) {
 		status.varText = (char*)"K-Line";
 	} else if (dataSource == RadioConnectionDataSource::Bluetooth) {
 		status.varText = (char*)"BLE";
+	} else if (dataSource == RadioConnectionDataSource::USB) {
+		status.varText = (char*)"USB";
 	}
+
 
 	char out[32];
 	snprintf(out, sizeof(out), "ONLINE: %s", status.varText);
