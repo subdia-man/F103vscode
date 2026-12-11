@@ -30,8 +30,8 @@
 
 #define LCD_FILE_DELETE_MODAL_STARTX 	20
 #define LCD_FILE_DELETE_MODAL_FINISHX 	299
-#define LCD_FILE_DELETE_MODAL_STARTY 	20
-#define LCD_FILE_DELETE_MODAL_FINISHY 	179
+#define LCD_FILE_DELETE_MODAL_STARTY 	24
+#define LCD_FILE_DELETE_MODAL_FINISHY 	182
 
 struct lcdButton {
 	uint16_t startx;
@@ -97,11 +97,11 @@ struct modal {
 };
 
 struct status {
-	uint16_t startx = 160;
-	uint16_t finishx = 320;
-	uint8_t starty = 0;
-	uint8_t finishy;
-	char* 	constText = "Not connected";
+	uint16_t startx = 188;
+	uint16_t finishx = 317;
+	uint8_t starty = 2;
+	uint8_t finishy = 20;
+	char* 	constText = "LINK OFFLINE";
 	char* 	varText;
 	uint16_t color;
 	uint16_t warningColor;

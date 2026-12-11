@@ -12,41 +12,54 @@
 extern OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
 
 void ButtonDrawerAnimator::Init() {
-	_lcdButtons.lcdViewButton.color = 
-	_lcdButtons.lcdDeleteButton.color = 
-	_lcdButtons.lcdCancelButton.color = 
-	_lcdButtons.lcdConfirmButton.color = _lcdGraphics->GetCurrentColor();
+	_lcdButtons.lcdViewButton.color = UI_COLOR_ACCENT_CYAN;
+	_lcdButtons.lcdDeleteButton.color = UI_COLOR_ACCENT_RED;
+	_lcdButtons.lcdCancelButton.color = UI_COLOR_TEXT_MUTED;
+	_lcdButtons.lcdConfirmButton.color = UI_COLOR_ACCENT_RED;
 	 
-	_lcdButtons.lcdViewButton.highlightedColor = 
-	_lcdButtons.lcdDeleteButton.highlightedColor = 
-	_lcdButtons.lcdCancelButton.highlightedColor = 
-	_lcdButtons.lcdConfirmButton.highlightedColor = _lcdGraphics->GetHighlightColor();
+	_lcdButtons.lcdViewButton.highlightedColor = UI_COLOR_ACCENT_CYAN;
+	_lcdButtons.lcdDeleteButton.highlightedColor = UI_COLOR_ACCENT_RED;
+	_lcdButtons.lcdCancelButton.highlightedColor = UI_COLOR_ACCENT_CYAN;
+	_lcdButtons.lcdConfirmButton.highlightedColor = UI_COLOR_ACCENT_RED;
 
-	_fileDeleteModal.buttonLeft.color = _fileDeleteModal.buttonRight.color = _lcdGraphics->GetCurrentColor();
-	_fileDeleteModal.buttonLeft.highlightedColor = 
-	_fileDeleteModal.buttonRight.highlightedColor = _lcdGraphics->GetHighlightColor();
+	_fileDeleteModal.buttonLeft = _lcdButtons.lcdConfirmButton;
+	_fileDeleteModal.buttonRight = _lcdButtons.lcdCancelButton;
 
-	_statusConnected.finishy = _lcdGraphics->GetCurrentFontHeight();
+	_statusConnected.startx = 188;
+	_statusConnected.finishx = 317;
+	_statusConnected.starty = 2;
+	_statusConnected.finishy = _lcdGraphics->GetCurrentFontHeight() + 4;
 	_statusConnected.varText = " ";
-	_statusConnected.color = _lcdGraphics->GetCurrentColor();
-	_statusConnected.warningColor = 0xF800;
+	_statusConnected.color = UI_COLOR_ACCENT_GREEN;
+	_statusConnected.warningColor = UI_COLOR_ACCENT_RED;
 	return;
 }
 
 void ButtonDrawerAnimator::DrawButton(lcdButton button, uint16_t bgColor) {
 	FillArea(button.startx, button.finishx, button.starty, button.finishy, bgColor);
 	_lcdGraphics->DrawRectangle(button.startx, button.finishx, button.starty, button.finishy, button.color);
-	_lcdGraphics->SetCursor(button.startx + ((button.finishx - button.startx - 
-		(strlen(button.name) * _lcdGraphics->GetCurrentFontWidth())) / 2), 
-		button.starty + ((button.finishy - button.starty - _lcdGraphics->GetCurrentFontHeight()) / 2));
-  	_lcdGraphics->WriteString(button.name, button.color);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	_lcdGraphics->SetBackgroundColor(bgColor);
+
+	// Если кнопка залита акцентным цветом (в фокусе или нажата) — текст делаем тёмным для максимального контраста
+	bool isHighlighted = (bgColor == button.highlightedColor);
+	uint16_t textColor = isHighlighted ? UI_COLOR_BG_APP : button.color;
+
+	_lcdGraphics->SetCursor(
+		button.startx + ((button.finishx - button.startx - (strlen(button.name) * _lcdGraphics->GetCurrentFontWidth())) / 2),
+		button.starty + ((button.finishy - button.starty - _lcdGraphics->GetCurrentFontHeight()) / 2)
+	);
+	_lcdGraphics->WriteString(button.name, textColor);
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
 	return;
 }
 
 void ButtonDrawerAnimator::AnimateButton(lcdButton button) {
 	DrawReversedButton(button);
-	BtnDriverAnimatorDelay(500);
-	DrawButton(button, _lcdGraphics->GetBackgroundColor());
+	BtnDriverAnimatorDelay(120);
+	DrawButton(button, UI_COLOR_BG_APP);
 	return;
 }
 
@@ -60,9 +73,22 @@ void ButtonDrawerAnimator::ChooseButton(lcdButton button) {
 }
 
 void ButtonDrawerAnimator::HighLightRow(LCD_Line row, std::string text) {
-	HighLightRowArea(row, text);
-	_lcdGraphics->SetTextPosition(row, 2);
-	_lcdGraphics->WriteString(text.data(), _lcdGraphics->GetCurrentColor());
+	uint8_t h = _lcdGraphics->GetCurrentFontHeight();
+	uint8_t y = h * row;
+
+	_lcdGraphics->FillRectangle(4, y, ST7789_WIDTH - 8, h, UI_COLOR_BG_BADGE);
+	_lcdGraphics->DrawRectangle(4, ST7789_WIDTH - 5, y, y + h - 1, UI_COLOR_ACCENT_CYAN);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_BADGE);
+
+	_lcdGraphics->SetTextPosition(row, 1);
+	_lcdGraphics->WriteChar('>', UI_COLOR_ACCENT_CYAN);
+
+	_lcdGraphics->SetTextPosition(row, 3);
+	_lcdGraphics->WriteString(text.data(), UI_COLOR_ACCENT_CYAN);
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
 	return;
 }
 
@@ -79,17 +105,46 @@ void ButtonDrawerAnimator::HighLightRowArea(LCD_Line row, std::string text) {
 }
 
 void ButtonDrawerAnimator::DrawModal(modal modal) {
-	_lcdGraphics->ClearScreen();
+	const uint8_t headerHeight = 24;
+	const uint8_t footerTopY = modal.buttonLeft.starty - 8;
+
+	// 1. Основной фон модального окна и внешняя рамка
+	FillArea(modal.borderStartx, modal.borderEndx, modal.borderStarty, modal.borderFinishy, UI_COLOR_BG_PANEL);
 	_lcdGraphics->DrawRectangle(modal.borderStartx, modal.borderEndx, modal.borderStarty, 
-								modal.borderFinishy, modal.buttonLeft.color);
-	_lcdGraphics->SetCursor(modal.borderStartx + ((modal.borderEndx - modal.borderStartx - 
-							(strlen(modal.text) * _lcdGraphics->GetCurrentFontWidth())) / 2), 
-							modal.borderStarty + ((modal.borderFinishy - modal.borderStarty - 
-							_lcdGraphics->GetCurrentFontHeight()) / 2) 
-							- _lcdGraphics->GetCurrentFontHeight());
-	_lcdGraphics->WriteString(modal.text, modal.buttonLeft.color);
-	DrawButton(modal.buttonLeft, _lcdGraphics->GetBackgroundColor());
-	DrawButton(modal.buttonRight, _lcdGraphics->GetBackgroundColor());
+								modal.borderFinishy, UI_COLOR_BORDER);
+
+	// 2. Шапка модалки с красным акцентом удаления (как в ECU Emulator Studio)
+	FillArea(modal.borderStartx + 1, modal.borderEndx - 1, modal.borderStarty + 1, 
+			 modal.borderStarty + headerHeight, UI_COLOR_BG_APP);
+	_lcdGraphics->DrawHorizontalLine(modal.borderStartx + 1, modal.borderEndx - 1, 
+									 modal.borderStarty + headerHeight, UI_COLOR_BORDER);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_APP);
+	_lcdGraphics->SetCursor(modal.borderStartx + 10, modal.borderStarty + 4);
+	_lcdGraphics->WriteString((char*)"DELETE CONFIG", UI_COLOR_ACCENT_RED);
+
+	// 3. Основной текст вопроса по центру тела модалки
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
+	uint16_t textWidth = strlen(modal.text) * _lcdGraphics->GetCurrentFontWidth();
+	uint16_t textX = modal.borderStartx + ((modal.borderEndx - modal.borderStartx - textWidth) / 2);
+	uint8_t bodyTop = modal.borderStarty + headerHeight;
+	uint8_t textY = bodyTop + ((footerTopY - bodyTop - _lcdGraphics->GetCurrentFontHeight()) / 2);
+
+	_lcdGraphics->SetCursor(textX, textY);
+	_lcdGraphics->WriteString(modal.text, UI_COLOR_TEXT_MAIN);
+
+	// 4. Подвал модального окна с кнопками Confirm и Cancel
+	_lcdGraphics->DrawHorizontalLine(modal.borderStartx + 1, modal.borderEndx - 1, 
+									 footerTopY, UI_COLOR_BORDER);
+	FillArea(modal.borderStartx + 1, modal.borderEndx - 1, footerTopY + 1, 
+			 modal.borderFinishy - 1, UI_COLOR_BG_APP);
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+
+	DrawButton(modal.buttonLeft, UI_COLOR_BG_APP);
+	DrawButton(modal.buttonRight, UI_COLOR_BG_APP);
 	return;
 }
 
@@ -128,7 +183,7 @@ uint16_t ButtonDrawerAnimator::GetHighlightColor() {
 }
 
 void ButtonDrawerAnimator::ShowConnectedTo(RadioConnectionDataSource dataSource, status status) {
-	ClearArea(status.startx, status.finishx, status.starty, status.finishy);
+	FillArea(status.startx, status.finishx, status.starty, status.finishy, UI_COLOR_BG_PANEL);
 	_lcdGraphics->DrawRectangle(status.startx, status.finishx, status.starty, status.finishy, status.color);
 	_lcdGraphics->SetCursor(status.startx + _lcdGraphics->GetCurrentFontWidth(), status.starty);
 	if (dataSource == RadioConnectionDataSource::NotConnected) {

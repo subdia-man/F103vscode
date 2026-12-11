@@ -10,6 +10,16 @@
 
 #ifndef INC_LCD_GRAPHICS_H_
 #define INC_LCD_GRAPHICS_H_
+// В LcdGraphics.h (или отдельным блоком констант темы Studio):
+#define UI_COLOR_BG_APP         0x0882  // #0F1117 — глубокий графитовый фон
+#define UI_COLOR_BG_PANEL       0x10E4  // #161B26 — шапка и панели
+#define UI_COLOR_BG_BADGE       0x1124  // #131926 — заливка активной строки / бейджа
+#define UI_COLOR_BORDER         0x29A8  // #2A3346 — мягкие разделители и рамки
+#define UI_COLOR_TEXT_MAIN      0xE77E  // #E6EDF3 — основной светлый текст
+#define UI_COLOR_TEXT_MUTED     0x8CB3  // #8B949E — второстепенный текст / индексы
+#define UI_COLOR_ACCENT_CYAN    0x3DEF  // #38BDF8 — фирменный неон Emulator Studio
+#define UI_COLOR_ACCENT_GREEN   0x07BA  // #00F5D4 — бирюзовый индикатор ONLINE
+#define UI_COLOR_ACCENT_RED     0xEA28  // #EF4444 — мягкий красный (Delete / OFFLINE)
 
 typedef enum {
 	First = 0x00,
@@ -44,9 +54,9 @@ class LcdGraphics {
 	LCD_t ST7789v;
 	ST7789_Font_t _font;
 	ST7789_Colors_t _colors;
-	uint16_t _currentTextColor = _colors.GREEN;
-	uint16_t _currentBGColor = _colors.BLACK;
-	uint16_t _currentHighlightColor = _colors.MAGENTA;
+	uint16_t _currentTextColor = UI_COLOR_TEXT_MAIN;
+	uint16_t _currentBGColor = UI_COLOR_BG_APP;
+	uint16_t _currentHighlightColor = UI_COLOR_BG_BADGE;
 
 	ST7789vLcdDriver _lcdDriver;
 

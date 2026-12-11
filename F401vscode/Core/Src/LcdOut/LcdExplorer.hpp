@@ -32,6 +32,7 @@
 
 typedef struct {
 	LCD_Line currentLine;
+	LCD_Line selectedLine;
 	uint8_t numberColumn;
 	uint8_t fileNameColumn;
 } FiesView_t;
@@ -39,12 +40,18 @@ typedef struct {
 extern LcdGraphics _lcdGraphics;
 extern ButtonDrawerAnimator _ButtonDrawerAnimator;
 
+enum class ModalButtonFocus : uint8_t {
+	Cancel = 0, // По умолчанию безопасный фокус на Cancel
+	Confirm = 1
+};
+
 class LcdExplorer {
 	FiesView_t _filesView;
 	LcdOutState _storedLcdMachineState = LcdOutState::Deinitted;
 	LcdOutStateMachine* _lcdStateMachine;
 	etl::map<LCD_Line, uint32_t, MAX_FILES_NUMBER> _screenRowObjects;
 	volatile bool _needRedraw = false; //force screen redraw
+	ModalButtonFocus _modalFocus = ModalButtonFocus::Cancel;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -56,6 +63,8 @@ public:
 	void Init();
 	void ProcessLcdState();
 	void WriteNewTextLine(uint8_t indentx, LCD_Line line, char* text);
+	void OnModalNavToggle();     // Переключение фокуса Left <-> Right
+	void OnModalConfirmPress();  // Нажатие OK в модальном окне
 
 private:
 
@@ -72,9 +81,7 @@ private:
 
 	void DrawLoading(uint16_t percents);
 	void DrawLoadingLine(uint16_t startx, uint16_t endx, uint8_t y);
-	std::string ToString(uint32_t value);
-	char ToChar(uint8_t value);
-	void BufferToChar(char* buf, uint8_t bytesToConvert);
+
 };
 
 #endif
