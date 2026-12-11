@@ -35,6 +35,81 @@ void LcdGraphics::DrawVerticalLine(uint16_t x, uint16_t starty, uint8_t endy, ui
     return;
 }
 
+void LcdGraphics::DrawRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color) {
+    if (w < 2 * r) r = w / 2;
+    if (h < 2 * r) r = h / 2;
+
+    DrawHorizontalLine(x0 + r, x0 + w - r - 1, y0, color);
+    DrawHorizontalLine(x0 + r, x0 + w - r - 1, y0 + h - 1, color);
+    DrawVerticalLine(x0, y0 + r, y0 + h - r - 1, color);
+    DrawVerticalLine(x0 + w - 1, y0 + r, y0 + h - r - 1, color);
+
+    int16_t f = 1 - r;
+    int16_t ddF_x = 1;
+    int16_t ddF_y = -2 * r;
+    int16_t x = 0;
+    int16_t y = r;
+
+    uint16_t xLeft = x0 + r;
+    uint16_t xRight = x0 + w - r - 1;
+    uint16_t yTop = y0 + r;
+    uint16_t yBottom = y0 + h - r - 1;
+
+    while (x <= y) {
+        _lcdDriver.DrawPixel(xRight + x, yTop - y, color);
+        _lcdDriver.DrawPixel(xRight + y, yTop - x, color);
+        _lcdDriver.DrawPixel(xRight + x, yBottom + y, color);
+        _lcdDriver.DrawPixel(xRight + y, yBottom + x, color);
+        _lcdDriver.DrawPixel(xLeft - x, yBottom + y, color);
+        _lcdDriver.DrawPixel(xLeft - y, yBottom + x, color);
+        _lcdDriver.DrawPixel(xLeft - x, yTop - y, color);
+        _lcdDriver.DrawPixel(xLeft - y, yTop - x, color);
+
+        if (f >= 0) {
+            y--;
+            ddF_y += 2;
+            f += ddF_y;
+        }
+        x++;
+        ddF_x += 2;
+        f += ddF_x;
+    }
+}
+
+void LcdGraphics::FillRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color) {
+    if (w < 2 * r) r = w / 2;
+    if (h < 2 * r) r = h / 2;
+
+    FillRectangle(x0 + r, y0, w - 2 * r, h, color);
+
+    int16_t f = 1 - r;
+    int16_t ddF_x = 1;
+    int16_t ddF_y = -2 * r;
+    int16_t x = 0;
+    int16_t y = r;
+
+    uint16_t xLeft = x0 + r;
+    uint16_t xRight = x0 + w - r - 1;
+    uint16_t yTop = y0 + r;
+    uint16_t yBottom = y0 + h - r - 1;
+
+    while (x <= y) {
+        DrawVerticalLine(xRight + x, yTop - y, yBottom + y, color);
+        DrawVerticalLine(xRight + y, yTop - x, yBottom + x, color);
+        DrawVerticalLine(xLeft - x, yTop - y, yBottom + y, color);
+        DrawVerticalLine(xLeft - y, yTop - x, yBottom + x, color);
+
+        if (f >= 0) {
+            y--;
+            ddF_y += 2;
+            f += ddF_y;
+        }
+        x++;
+        ddF_x += 2;
+        f += ddF_x;
+    }
+}
+
 void LcdGraphics::DrawRectangle(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color) {
     _lcdDriver.DrawLine(startx, starty, endx, starty, color);
     _lcdDriver.DrawLine(startx, endy, endx, endy, color);
@@ -53,7 +128,7 @@ void LcdGraphics::ClearScreen() {
 
 /* Service */
 
-void LcdGraphics::SetCursor(uint8_t x, uint8_t y) {
+void LcdGraphics::SetCursor(uint16_t x, uint16_t y) {
     ST7789v.CurrentX = x;
     ST7789v.CurrentY = y;
     _lcdDriver.SetWindow(ST7789v.CurrentX, ST7789v.CurrentY, ST7789v.CurrentX, ST7789v.CurrentY);

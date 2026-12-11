@@ -20,6 +20,7 @@
 #define UI_COLOR_ACCENT_CYAN    0x3DEF  // #38BDF8 — фирменный неон Emulator Studio
 #define UI_COLOR_ACCENT_GREEN   0x07BA  // #00F5D4 — бирюзовый индикатор ONLINE
 #define UI_COLOR_ACCENT_RED     0xEA28  // #EF4444 — мягкий красный (Delete / OFFLINE)
+#define UI_COLOR_BG_CARD        0x1906  // #1C2230 — фон неактивной карточки слота
 
 typedef enum {
 	First = 0x00,
@@ -70,11 +71,13 @@ public:
 	void DrawHorizontalLine(uint16_t startx, uint16_t endx, uint8_t y, uint16_t color);
 	void DrawVerticalLine(uint16_t x, uint16_t starty, uint8_t endy, uint16_t color);
 	void DrawLine(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color);
+	void DrawRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color);
+	void FillRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color);
 	void DrawRectangle(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color);
 	void FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
 	void ClearScreen();
 	void SetTextPosition(LCD_Line line, uint8_t chars);
-	void SetCursor(uint8_t x, uint8_t y);
+	void SetCursor(uint16_t x, uint16_t y);
 	
 	void ClearString(LCD_Line line, uint8_t indent);
 
