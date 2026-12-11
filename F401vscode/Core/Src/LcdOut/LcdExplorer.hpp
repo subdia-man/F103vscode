@@ -70,7 +70,6 @@ public:
 
 	void OnUsbConnectionChanged(bool isConnected);
 	void SetConnectionFlag(ConnectionFlags flag, bool connected);
-	void OnUsbConnectionChanged(bool isConnected);
 
 private:
 

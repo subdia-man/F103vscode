@@ -564,12 +564,8 @@ void CanRxTask(void const* argument) {
             lastTesterActivity = now; // любой диагностический запрос = тестер жив
 
             if (!_oBDIICanInterfaceRespondent.IsConnected()) {
-                _oBDIICanInterfaceRespondent.SetConnected(true);
-                status st = _ButtonDrawerAnimator.GetStatus();
-                st.constText = "Connected to: ";
-                _ButtonDrawerAnimator.SetStatus(st);
-                _ButtonDrawerAnimator.ShowConnectedTo(RadioConnectionDataSource::CAN,
-                                                      _ButtonDrawerAnimator.GetStatus());
+              _oBDIICanInterfaceRespondent.SetConnected(true);
+              _lcdExplorer.SetConnectionFlag(CONN_CAN, true);
             }
 
             uint8_t* resp =
@@ -581,13 +577,9 @@ void CanRxTask(void const* argument) {
 
         // Сообщений больше нет — проверяем, не молчит ли тестер слишком долго
         if (_oBDIICanInterfaceRespondent.IsConnected() &&
-            (xTaskGetTickCount() - lastTesterActivity) >= kTesterTimeout) {
-            _oBDIICanInterfaceRespondent.SetConnected(false);
-            status st = _ButtonDrawerAnimator.GetStatus();
-            st.constText = "Not connected";
-            _ButtonDrawerAnimator.SetStatus(st);
-            _ButtonDrawerAnimator.ShowConnectedTo(RadioConnectionDataSource::NotConnected,
-                                                      _ButtonDrawerAnimator.GetStatus());
+        (xTaskGetTickCount() - lastTesterActivity) >= kTesterTimeout) {
+          _oBDIICanInterfaceRespondent.SetConnected(false);
+          _lcdExplorer.SetConnectionFlag(CONN_CAN, false);
         }
     }
 }
