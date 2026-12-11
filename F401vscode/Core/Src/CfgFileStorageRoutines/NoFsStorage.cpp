@@ -84,48 +84,46 @@ int8_t NoFsStorage::WriteCfgRecordNextPart(uint8_t* data, size_t size) {
 	//if size bigger than remaining size of last page, finish writing it
 	uint16_t pageRemainingSize = _flashDeviceInfo.PageSize - _recordSession.currentPageOffset;
 	if(size > pageRemainingSize) {
-		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, 0);
-		size-= pageRemainingSize;
-		data+= pageRemainingSize;
-		_recordSession.currentAddress += pageRemainingSize;
-		_recordSession.currentPage ++;
-		_recordSession.currentPageOffset = 0;
-		_recordSession.writtenBytes += pageRemainingSize;
+	_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, pageRemainingSize);
+	size -= pageRemainingSize;
+	data += pageRemainingSize;
+	_recordSession.currentAddress += pageRemainingSize;
+	_recordSession.currentPage++;
+	_recordSession.currentPageOffset = 0;
+	_recordSession.writtenBytes += pageRemainingSize;
 
-		uint8_t iterations = (size / _flashDeviceInfo.PageSize);
+	uint8_t iterations = (size / _flashDeviceInfo.PageSize);
 		if(size % _flashDeviceInfo.PageSize != 0) {
 			iterations++;
 		}
-		for (uint8_t i = 0; i < (iterations+1); i++) {
+		for (uint8_t i = 0; i < iterations; i++) { // <-- также убери +1, иначе лишняя итерация!
+			uint16_t bytesToWrite = (size >= _flashDeviceInfo.PageSize) ? _flashDeviceInfo.PageSize : size;
+			_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, 0, bytesToWrite);
 
-			_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, 0, 0);
-
-			uint8_t bytesToWrite = 0;
 			if(size >= _flashDeviceInfo.PageSize) {
-				bytesToWrite = _flashDeviceInfo.PageSize;
-				_recordSession.currentPage ++;
+				_recordSession.currentPage++;
 				_recordSession.currentPageOffset = 0;
 			} else {
-				bytesToWrite = _flashDeviceInfo.PageSize - size;
 				_recordSession.currentPageOffset = bytesToWrite;
 			}
-			size-= bytesToWrite;
-			data+= bytesToWrite;
+			size -= bytesToWrite;
+			data += bytesToWrite;
 			_recordSession.currentAddress += bytesToWrite;
 			_recordSession.writtenBytes += bytesToWrite;
 		}
 	} else if (size == pageRemainingSize) {
-		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, 0);
+		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, size);
 		_recordSession.currentAddress += size;
-		_recordSession.currentPage ++;
+		_recordSession.currentPage++;
 		_recordSession.currentPageOffset = 0;
 		_recordSession.writtenBytes += size;
 	} else {
-		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, 0);
+		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, size);
 		_recordSession.currentAddress += size;
 		_recordSession.currentPageOffset += size;
 		_recordSession.writtenBytes += size;
 	}
+
 	uint8_t pagesAtSector = (_flashDeviceInfo.SectorSize / _flashDeviceInfo.PageSize);
 
 	_recordSession.currentSector = (_recordSession.currentPage / pagesAtSector);
