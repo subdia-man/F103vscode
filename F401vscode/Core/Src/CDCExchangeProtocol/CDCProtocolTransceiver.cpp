@@ -133,7 +133,7 @@ void CDCProtocolTransceiver::ParseBuffer() {
                 // 1. Проверка связи (Handshake): [0xAA, 0x00, 0x06]
                 case 0x00: {
                     if (rxBuffer[2] == EndByte) {
-                        _connected = true;
+                        SetConnected(true);
                         EnqueueAck(true);
                     } else {
                         EnqueueAck(false);
@@ -144,7 +144,7 @@ void CDCProtocolTransceiver::ParseBuffer() {
                 case 0xFF: {
                     if (rxBuffer[2] == EndByte) {
                         // Если МК занят критической задачей, можно ответить enqueueAck(false)
-                        _connected = false;
+                        SetConnected(false);
                         EnqueueAck(true);
                     } else {
                         EnqueueAck(false);
@@ -195,7 +195,7 @@ void CDCProtocolTransceiver::ParseBuffer() {
         case RECEIVING_IN_PROGRESS: {
             // Аварийный сброс по команде отключения [0xAA, 0xFF, 0x06]
             if (rxBuffer.size() == 3 && rxBuffer[1] == 0xFF && rxBuffer[2] == EndByte) {
-                _connected = false;
+                SetConnected(false);
                 SetCurrentReceiveMode(DEFAULT);
                 EnqueueAck(true);
                 break;

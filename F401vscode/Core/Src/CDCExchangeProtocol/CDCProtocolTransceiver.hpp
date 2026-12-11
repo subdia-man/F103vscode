@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include "etl/delegate.h"
 #include "etl/vector.h"
 #include "etl/queue.h"
 #include "FileUIDGenerator.hpp"
@@ -55,6 +56,9 @@ public:
         CDCFileTransmitting
     };
 
+    using ConnectionCallback = etl::delegate<void(bool)>;
+	void SetConnectionCallback(ConnectionCallback cb) { _onConnectionChanged = cb; }
+
     CDCProtocolTransceiver();
     virtual ~CDCProtocolTransceiver() = default;
 
@@ -102,6 +106,17 @@ private:
 
     ReceiveMode _currentReceiveMode = DEFAULT;
     bool _connected = false;
+    ConnectionCallback _onConnectionChanged;
+
+	void SetConnected(bool connected) {
+    	if (_connected != connected) {
+        	_connected = connected;
+        	if (_onConnectionChanged.is_valid()) {
+            	_onConnectionChanged(_connected);
+        	}
+    	}
+    	return;
+	}
 
     // Переменные состояния приёма файла (ПК -> МК)
     uint16_t _rxExpectedFileSize = 0;

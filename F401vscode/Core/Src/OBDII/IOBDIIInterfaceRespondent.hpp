@@ -19,10 +19,11 @@
 #define SERVICE_NOT_SUPPORTED               0x11
 
 enum RadioConnectionDataSource {
+    NotConnected = 0,
     CAN,
     Kline,
     Bluetooth,
-    NotConnected
+    USB
 };
 
 typedef struct {

@@ -51,7 +51,9 @@ class LcdExplorer {
 	LcdOutStateMachine* _lcdStateMachine;
 	etl::map<LCD_Line, uint32_t, MAX_FILES_NUMBER> _screenRowObjects;
 	volatile bool _needRedraw = false; //force screen redraw
+	volatile bool _needStatusRedraw = false;
 	ModalButtonFocus _modalFocus = ModalButtonFocus::Cancel;
+	RadioConnectionDataSource _connectionSource = RadioConnectionDataSource::NotConnected;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -65,6 +67,8 @@ public:
 	void WriteNewTextLine(uint8_t indentx, LCD_Line line, char* text);
 	void OnModalNavToggle();     // Переключение фокуса Left <-> Right
 	void OnModalConfirmPress();  // Нажатие OK в модальном окне
+
+	void OnUsbConnectionChanged(bool isConnected);
 
 private:
 
