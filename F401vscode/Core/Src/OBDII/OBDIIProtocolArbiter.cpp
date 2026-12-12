@@ -174,3 +174,63 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
 
     return totalLen;
 }
+
+bool ObdIIProtocolArbiter::UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue) {
+    if (idx >= _entriesCount) {
+        return false;
+    }
+    _entries[idx].value = newRawValue;
+    return true;
+}
+
+bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
+    if (_activeUid == 0 || !storage.IsInit() || _entriesCount == 0) {
+        return false;
+    }
+
+    uint8_t binBuf[OBD_ARBITER_MAX_BIN_SIZE];
+    memset(binBuf, 0, sizeof(binBuf));
+
+    // 1. Формируем 11-байтовый заголовок .bin (согласно PROTOCOL.md)
+    binBuf[0] = _activeMakeCode;
+    memset(&binBuf[1], ' ', CAR_MODEL_NAME_SIZE);
+    size_t modelLen = strlen(_activeModel);
+    if (modelLen > CAR_MODEL_NAME_SIZE) modelLen = CAR_MODEL_NAME_SIZE;
+    memcpy(&binBuf[1], _activeModel, modelLen);
+
+    binBuf[9]  = _entries[0].service; // Service ID (обычно 0x01)
+    binBuf[10] = _entriesCount;
+
+    // 2. Упаковываем все активные PID в Big-Endian
+    uint16_t offset = 11;
+    for (uint8_t i = 0; i < _entriesCount; ++i) {
+        uint8_t len = _entries[i].dataLen;
+        if (offset + 3 + len > OBD_ARBITER_MAX_BIN_SIZE) {
+            break;
+        }
+
+        binBuf[offset]     = 0x00;               // PID_Hi
+        binBuf[offset + 1] = _entries[i].pid;    // PID_Lo
+        binBuf[offset + 2] = len;                // DataLen
+        offset += 3;
+
+        for (uint8_t b = 0; b < len; ++b) {
+            uint8_t shift = (len - 1 - b) * 8;
+            binBuf[offset + b] = static_cast<uint8_t>((_entries[i].value >> shift) & 0xFF);
+        }
+        offset += len;
+    }
+
+    // 3. Перезаписываем слот во Flash под тем же UID
+    uint32_t savedUid = _activeUid;
+    storage.DeleteRecord(savedUid);
+
+    if (storage.StartNewCfgRecord(savedUid, offset) != RES_OK) {
+        return false;
+    }
+    if (storage.WriteCfgRecordNextPart(binBuf, offset) != RES_OK) {
+        return false;
+    }
+
+    return true;
+}

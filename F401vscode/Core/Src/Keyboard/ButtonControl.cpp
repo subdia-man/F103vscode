@@ -71,7 +71,6 @@ Button ButtonControl::GetKeyPressed() {
 Button ButtonControl::Filter() {
     Button currentRaw = GetKeyPressed();
 
-    // Если состояние изменилось — выдерживаем 15 мс антидребезга и перепроверяем
     if (currentRaw != _prevRawButton) {
         ButtonControlDelay(15);
         currentRaw = GetKeyPressed();
@@ -85,6 +84,12 @@ Button ButtonControl::Filter() {
 
     _prevRawButton = currentRaw;
 
+    // В режиме цифрового ввода возвращаем реальные клавиши матрицы 4x4 без подмены на стрелки
+    if (_numericMode) {
+        _lastPressed = currentRaw;
+        return _lastPressed;
+    }
+
     switch (currentRaw) {
         case Button::Two:            _lastPressed = Button::ArrowUp;    break;
         case Button::Eight:          _lastPressed = Button::ArrowDown;  break;
@@ -93,6 +98,7 @@ Button ButtonControl::Filter() {
         case Button::Five:
         case Button::AsteriskButton: _lastPressed = Button::Enter;      break;
         case Button::SharpButton:    _lastPressed = Button::Escape;     break;
+        case Button::Bbutton:        _lastPressed = Button::Bbutton;    break; // Сохранение во Flash
         default:                     _lastPressed = Button::NoOne;      break;
     }
     return _lastPressed;

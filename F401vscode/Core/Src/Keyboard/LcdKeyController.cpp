@@ -1,4 +1,5 @@
 #include "LcdKeyController.hpp"
+#include "LcdExplorer.hpp"
 
 void LcdKeyController::Step() {
     Button button = _buttonControl->Filter();

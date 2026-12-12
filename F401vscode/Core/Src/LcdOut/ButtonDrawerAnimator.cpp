@@ -383,3 +383,66 @@ void ButtonDrawerAnimator::DrawConnectionBadges(uint8_t activeMask) {
 
 	_lcdGraphics->SetBackgroundColor(prevBg);
 }
+
+void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const char* rangeHint, const char* inputStr, const char* unitStr) {
+	const uint16_t mx = 16;
+	const uint8_t  my = 22;
+	const uint16_t mw = 288;
+	const uint8_t  mh = 196;
+	const uint8_t  r  = 7;
+
+	// 1. Фон карточки и шапка
+	_lcdGraphics->FillRoundRect(mx, my, mw, mh, r, UI_COLOR_BG_PANEL);
+	_lcdGraphics->FillRoundRect(mx + 1, my + 1, mw - 2, 24, r - 1, UI_COLOR_BG_APP);
+	_lcdGraphics->FillRectangle(mx + 1, my + 18, mw - 2, 7, UI_COLOR_BG_APP);
+	_lcdGraphics->DrawHorizontalLine(mx + 1, mx + mw - 2, my + 25, UI_COLOR_BORDER);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+
+	// Заголовок в шапке: [0x0C] Engine RPM
+	char hdr[36];
+	snprintf(hdr, sizeof(hdr), "[0x%02X] %.22s", pid, name);
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_APP);
+	_lcdGraphics->SetCursor(mx + 10, my + 5);
+	_lcdGraphics->WriteString(hdr, UI_COLOR_ACCENT_CYAN);
+
+	// 2. Диапазон допустимых значений
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
+	_lcdGraphics->SetCursor(mx + 14, my + 36);
+	_lcdGraphics->WriteString((char*)rangeHint, UI_COLOR_TEXT_MUTED);
+
+	// 3. Поле ввода числа с неоновой циановой рамкой
+	const uint16_t boxX = mx + 14;
+	const uint8_t  boxY = my + 60;
+	const uint16_t boxW = mw - 28;
+	const uint8_t  boxH = 34;
+
+	_lcdGraphics->FillRoundRect(boxX, boxY, boxW, boxH, 5, UI_COLOR_BG_APP);
+	_lcdGraphics->DrawRoundRect(boxX, boxY, boxW, boxH, 5, UI_COLOR_ACCENT_CYAN);
+
+	char valLine[32];
+	snprintf(valLine, sizeof(valLine), "%s_ %s", inputStr, unitStr);
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_APP);
+	_lcdGraphics->SetCursor(boxX + 12, boxY + 9);
+	_lcdGraphics->WriteString(valLine, UI_COLOR_ACCENT_GREEN);
+
+	// 4. Подсказки по клавишам матрицы 4x4
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
+	_lcdGraphics->SetCursor(mx + 14, my + 108);
+	_lcdGraphics->WriteString((char*)"[0-9] Input   [D] Backspace", UI_COLOR_TEXT_MAIN);
+	_lcdGraphics->SetCursor(mx + 14, my + 128);
+	_lcdGraphics->WriteString((char*)"[*] Sign +/-  [#] Cancel", UI_COLOR_TEXT_MUTED);
+
+	// 5. Подвал модалки с кнопками [A] APPLY и [#] CANCEL
+	const uint8_t footerY = my + 152;
+	_lcdGraphics->DrawHorizontalLine(mx + 1, mx + mw - 2, footerY, UI_COLOR_BORDER);
+
+	lcdButton applyBtn  = { mx + 12,  mx + 138, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"[A] APPLY" };
+	lcdButton cancelBtn = { mx + 150, mx + 275, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_RED,   UI_COLOR_ACCENT_RED,   (char*)"[#] CANCEL" };
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+	_lcdGraphics->DrawRoundRect(mx, my, mw, mh, r, UI_COLOR_BORDER);
+
+	DrawButton(applyBtn, UI_COLOR_BG_PANEL);
+	DrawButton(cancelBtn, UI_COLOR_BG_PANEL);
+}

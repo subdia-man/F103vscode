@@ -520,6 +520,7 @@ void StartLcdProcessTask(void const * argument) {
   _lcdExplorer.Init();
   _lcdExplorer.SetArbiter(_obdProtocolArbiter);
   _lcdStateMachine.SetState(LcdOutState::SystemLoad); // <-- Start screen load
+  _lcdExplorer.SetKeyController(_lcdKeyController);
   for(;;) {
     _lcdExplorer.ProcessLcdState();
     osDelay(2);

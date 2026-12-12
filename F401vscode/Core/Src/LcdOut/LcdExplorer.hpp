@@ -11,6 +11,8 @@
 #include "NoFsStorage.hpp"
 #include "ObdIIProtocolArbiter.hpp"
 
+class LcdKeyController;
+
 #define INIT_LOAD_LINE_STARTX 				10 
 #define INIT_LOAD_LINE_10_PERCENTS_ENDX 	40	//for start init
 #define INIT_LOAD_LINE_30_PERCENTS_ENDX 	100	//for usb initted
@@ -52,6 +54,7 @@ class LcdExplorer {
 	LcdOutState _storedLcdMachineState = LcdOutState::Deinitted;
 	LcdOutStateMachine* _lcdStateMachine;
 	ObdIIProtocolArbiter* _arbiter;
+	LcdKeyController* _keyController = nullptr;
 	etl::map<LCD_Line, uint32_t, MAX_FILES_NUMBER> _screenRowObjects;
 	volatile bool _needRedraw = false; //force screen redraw
 	volatile bool _needStatusRedraw = false;
@@ -63,6 +66,11 @@ class LcdExplorer {
 	uint8_t _selectedPidIndex = 0;
 	uint8_t _pidScrollOffset = 0;
 
+	char    _pidEditBuffer[12] = {0};
+	uint8_t _pidEditLen = 0;
+	bool    _pidEditNegative = false;
+	bool    _isConfigDirty = false; // Флаг несохранённых в Flash изменений
+
 	ST7789vLcdDriver _lcdDriver;
 
 public:
@@ -73,6 +81,7 @@ public:
 	void SetArbiter(ObdIIProtocolArbiter& arbiter) {
 		_arbiter = &arbiter;
 	}
+	void SetKeyController(LcdKeyController& controller) { _keyController = &controller; }
 
 	void OnStorageUpdated();
 	void Init();
@@ -108,7 +117,10 @@ private:
 	void RenderVisiblePidCards();
 	void FormatPidHumanReadable(uint8_t pid, uint32_t rawVal, uint8_t len, 
 		const char*& outName, char* outValBuf, size_t bufSize);
-
+	void DrawScreenPidEditModal();
+	void GetPidEditMeta(uint8_t pid, uint32_t rawVal, uint8_t len, const char*& outName, const char*& outUnit,
+                    	int32_t& outCurPhys, int32_t& outMin, int32_t& outMax, bool& outAllowNegative);
+	uint32_t ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t len);
 
 };
 
