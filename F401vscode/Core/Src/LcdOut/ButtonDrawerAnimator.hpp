@@ -146,7 +146,10 @@ public:
 	void ShowConnectedTo(RadioConnectionDataSource dataSource, status status);
 	void DrawConnectionBadges(uint8_t activeMask);
 
-	void DrawPidDetailCard(uint8_t cardIndex, uint8_t pid, const char* name, const char* formattedValue, bool isSelected);
+	void DrawPidDetailCard(uint8_t cardIndex, uint8_t pid, const char* name, const char* formattedValue, 
+							bool isSelected);
+	void DrawPidEditModal(uint8_t pid, const char* name, const char* rangeHint, const char* inputStr, 
+							const char* unitStr);
 
 	status GetStatus() {
 		return _statusConnected;

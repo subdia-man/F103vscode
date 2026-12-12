@@ -1,6 +1,7 @@
 
 #include "LcdExplorer.hpp"
 #include "CDCProtocolTransceiver.hpp"
+#include "LcdKeyController.hpp"
 
 #if (_W25QXX_USE_FREERTOS == 1)
 #define LcdExplorerDelay(delay)   osDelay(delay)
@@ -62,6 +63,9 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
 		break;
 		case LcdOutState::SlotDetailsView:
     		DrawScreenSlotDetails();
+    	break;
+    	case LcdOutState::PidEditModalView: 
+    		DrawScreenPidEditModal(); 
     	break;
 		case LcdOutState::MenuView:
 		break;
@@ -138,6 +142,7 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 if (_arbiter && _arbiter->LoadConfigFromStorage(_noFsStorage, uid)) {
                     _selectedPidIndex = 0;
                     _pidScrollOffset = 0;
+                    _isConfigDirty = false;
                     _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
                 }
             } else if (key == Button::Escape) {
@@ -148,16 +153,120 @@ void LcdExplorer::HandleKeyEvent(Button key) {
 
         case LcdOutState::SlotDetailsView: {
             uint8_t pidCount = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
+
             if (key == Button::ArrowUp && pidCount > 0) {
                 _selectedPidIndex = (_selectedPidIndex > 0) ? (_selectedPidIndex - 1) : (pidCount - 1);
                 RenderVisiblePidCards();
             } else if (key == Button::ArrowDown && pidCount > 0) {
                 _selectedPidIndex = (_selectedPidIndex + 1 < pidCount) ? (_selectedPidIndex + 1) : 0;
                 RenderVisiblePidCards();
-            } else if (key == Button::Enter || key == Button::Escape) {
-                lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO SLOTS" };
+            } else if (key == Button::Enter && pidCount > 0) {
+                // Инициализируем буфер ввода текущим физическим значением PID
+                const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(_selectedPidIndex);
+                if (entry) {
+                    const char* name = "";
+                    const char* unit = "";
+                    int32_t curPhys = 0, minVal = 0, maxVal = 0;
+                    bool allowNeg = false;
+                    GetPidEditMeta(entry->pid, entry->value, entry->dataLen, name, unit, curPhys, minVal, maxVal, allowNeg);
+
+                    if (curPhys < 0) {
+                        _pidEditNegative = true;
+                        curPhys = -curPhys;
+                    } else {
+                        _pidEditNegative = false;
+                    }
+                    snprintf(_pidEditBuffer, sizeof(_pidEditBuffer), "%ld", (long)curPhys);
+                    _pidEditLen = static_cast<uint8_t>(strlen(_pidEditBuffer));
+
+                    if (_keyController) _keyController->SetNumericMode(true);
+                    _lcdStateMachine->SetState(LcdOutState::PidEditModalView);
+                }
+            } else if (key == Button::Bbutton && _arbiter) {
+                // Сохранение изменённой конфигурации из RAM во Flash W25Q128
+                lcdButton saveBtn = { 167, 307, 206, 233, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"SAVE FLASH [B]" };
+                _ButtonDrawerAnimator.AnimateButton(saveBtn);
+
+                if (_arbiter->SaveConfigToStorage(_noFsStorage)) {
+                    _isConfigDirty = false;
+                    DrawScreenSlotDetails(); // Перерисовываем подвал (кнопка SAVE FLASH вернётся в спокойный цвет)
+                }
+            } else if (key == Button::Escape) {
+                lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
                 _lcdStateMachine->SetState(LcdOutState::FilesView);
+            }
+        } break;
+
+        case LcdOutState::PidEditModalView: {
+            if (!_arbiter) break;
+            const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(_selectedPidIndex);
+            if (!entry) break;
+
+            const char* name = "";
+            const char* unit = "";
+            int32_t curPhys = 0, minVal = 0, maxVal = 0;
+            bool allowNeg = false;
+            GetPidEditMeta(entry->pid, entry->value, entry->dataLen, name, unit, curPhys, minVal, maxVal, allowNeg);
+
+            // Ввод цифр 0..9
+            char digitChar = 0;
+            switch (key) {
+                case Button::Zero:  digitChar = '0'; break;
+                case Button::One:   digitChar = '1'; break;
+                case Button::Two:   digitChar = '2'; break;
+                case Button::Three: digitChar = '3'; break;
+                case Button::Four:  digitChar = '4'; break;
+                case Button::Five:  digitChar = '5'; break;
+                case Button::Six:   digitChar = '6'; break;
+                case Button::Seven: digitChar = '7'; break;
+                case Button::Eight: digitChar = '8'; break;
+                case Button::Nine:  digitChar = '9'; break;
+                default: break;
+            }
+
+            if (digitChar != 0) {
+                if (_pidEditLen == 1 && _pidEditBuffer[0] == '0') {
+                    // Заменяем ведущий ноль на новую цифру
+                    _pidEditBuffer[0] = digitChar;
+                } else if (_pidEditLen < 5) {
+                    _pidEditBuffer[_pidEditLen++] = digitChar;
+                    _pidEditBuffer[_pidEditLen] = '\0';
+                }
+                DrawScreenPidEditModal();
+            } else if (key == Button::Dbutton) {
+                // Backspace (стереть последний символ)
+                if (_pidEditLen > 1) {
+                    _pidEditBuffer[--_pidEditLen] = '\0';
+                } else {
+                    _pidEditBuffer[0] = '0';
+                    _pidEditBuffer[1] = '\0';
+                    _pidEditLen = 1;
+                    _pidEditNegative = false;
+                }
+                DrawScreenPidEditModal();
+            } else if (key == Button::AsteriskButton && allowNeg) {
+                // Смена знака +/-
+                _pidEditNegative = !_pidEditNegative;
+                DrawScreenPidEditModal();
+            } else if (key == Button::Abutton) {
+                // Применить новое значение в RAM на лету
+                int32_t enteredVal = static_cast<int32_t>(strtol(_pidEditBuffer, nullptr, 10));
+                if (_pidEditNegative) enteredVal = -enteredVal;
+
+                if (enteredVal < minVal) enteredVal = minVal;
+                if (enteredVal > maxVal) enteredVal = maxVal;
+
+                uint32_t newRaw = ConvertPhysicalToRaw(entry->pid, enteredVal, entry->dataLen);
+                _arbiter->UpdateActivePidRawValue(_selectedPidIndex, newRaw);
+                _isConfigDirty = true;
+
+                if (_keyController) _keyController->SetNumericMode(false);
+                _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+            } else if (key == Button::SharpButton) {
+                // Отмена без сохранения
+                if (_keyController) _keyController->SetNumericMode(false);
+                _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
             }
         } break;
 
@@ -187,7 +296,6 @@ void LcdExplorer::HandleKeyEvent(Button key) {
             break;
     }
 }
-
 
 void LcdExplorer::DrawFileDeleteModalView() {
 	_modalFocus = ModalButtonFocus::Cancel;
@@ -402,11 +510,24 @@ void LcdExplorer::DrawScreenSlotDetails() {
     // 2. Список карточек PID
     RenderVisiblePidCards();
 
-    // 3. Подвал с кнопкой возврата
-    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
-    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
-    lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO SLOTS" };
-    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+    // 3. Подвал с двумя кнопками: BACK [#] слева и SAVE FLASH [B] справа
+	_lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+	_lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+	lcdButton backBtn = {
+		12, 152, 206, 233,
+		UI_COLOR_ACCENT_CYAN,
+		UI_COLOR_ACCENT_CYAN,
+		(char*)"BACK [#]"
+	};
+	uint16_t saveColor = _isConfigDirty ? UI_COLOR_ACCENT_GREEN : UI_COLOR_TEXT_MUTED;
+	lcdButton saveBtn = {
+		167, 307, 206, 233,
+		saveColor,
+		UI_COLOR_ACCENT_GREEN,
+		(char*)"SAVE FLASH [B]"
+	};
+	_ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+	_ButtonDrawerAnimator.DrawButton(saveBtn, UI_COLOR_BG_PANEL);
 }
 
 void LcdExplorer::RenderVisiblePidCards() {
@@ -547,6 +668,33 @@ void LcdExplorer::FormatPidHumanReadable(uint8_t pid, uint32_t rawVal, uint8_t l
     }
 }
 
+void LcdExplorer::DrawScreenPidEditModal() {
+    if (!_arbiter) return;
+    const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(_selectedPidIndex);
+    if (!entry) return;
+
+    const char* pidName = "";
+    const char* unitStr = "";
+    int32_t curPhys = 0, minVal = 0, maxVal = 0;
+    bool allowNeg = false;
+
+    GetPidEditMeta(entry->pid, entry->value, entry->dataLen, pidName, unitStr, curPhys, minVal, maxVal, allowNeg);
+
+    char rangeHint[40];
+    snprintf(rangeHint, sizeof(rangeHint), "Range: %ld .. %ld %s", (long)minVal, (long)maxVal, unitStr);
+
+    char displayBuf[16];
+    if (_pidEditNegative) {
+        snprintf(displayBuf, sizeof(displayBuf), "-%s", (_pidEditLen > 0) ? _pidEditBuffer : "0");
+    } else {
+        snprintf(displayBuf, sizeof(displayBuf), "%s", (_pidEditLen > 0) ? _pidEditBuffer : "0");
+    }
+
+    _ButtonDrawerAnimator.DrawPidEditModal(entry->pid, pidName, rangeHint, displayBuf, unitStr);
+}
+
+
+
 void LcdExplorer::DrawLoading(uint16_t percents) {
 	DrawLoadingLine(INIT_LOAD_LINE_STARTX, percents, INIT_LOAD_LINE_Y);
 	return;
@@ -601,6 +749,55 @@ void LcdExplorer::OnModalConfirmPress() {
 
 	_lcdStateMachine->SetState(LcdOutState::FilesView);
 	_needRedraw = true;
+}
+
+void LcdExplorer::GetPidEditMeta(uint8_t pid, uint32_t rawVal, uint8_t len, const char*& outName, const char*& outUnit,
+                                 int32_t& outCurPhys, int32_t& outMin, int32_t& outMax, bool& outAllowNegative) {
+    uint8_t  A  = (len == 1) ? (rawVal & 0xFF) : ((rawVal >> 8) & 0xFF);
+    uint16_t AB = static_cast<uint16_t>(rawVal & 0xFFFF);
+
+    outAllowNegative = false;
+    switch (pid) {
+        case 0x04: outName = "Engine Load";   outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x05: outName = "Coolant Temp";  outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x06: outName = "STFT Bank 1";   outUnit = "%";    outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x07: outName = "LTFT Bank 1";   outUnit = "%";    outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x0A: outName = "Fuel Pressure"; outUnit = "kPa";  outCurPhys = A * 3;           outMin = 0;   outMax = 765;   break;
+        case 0x0B: outName = "Intake MAP";    outUnit = "kPa";  outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x0C: outName = "Engine RPM";    outUnit = "rpm";  outCurPhys = AB / 4;          outMin = 0;   outMax = 16383; break;
+        case 0x0D: outName = "Vehicle Speed"; outUnit = "km/h"; outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x0E: outName = "Timing Adv";    outUnit = "deg";  outCurPhys = ((int32_t)A / 2) - 64; outMin = -64; outMax = 63; outAllowNegative = true; break;
+        case 0x0F: outName = "Intake Temp";   outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x10: outName = "MAF Air Flow";  outUnit = "g/s";  outCurPhys = AB / 100;        outMin = 0;   outMax = 655;   break;
+        case 0x11: outName = "Throttle Pos";  outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x1F: outName = "Run Time";      outUnit = "s";    outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x21: outName = "Dist w/ MIL";   outUnit = "km";   outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x2F: outName = "Fuel Level";    outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x33: outName = "Baro Press";    outUnit = "kPa";  outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x42: outName = "ECU Voltage";   outUnit = "mV";   outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x46: outName = "Ambient Temp";  outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x5C: outName = "Oil Temp";      outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        default:   outName = "Raw Value";     outUnit = "dec";  outCurPhys = (int32_t)rawVal; outMin = 0;   outMax = (len == 1) ? 255 : 65535; break;
+    }
+}
+
+uint32_t LcdExplorer::ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t len) {
+    switch (pid) {
+        case 0x04:
+        case 0x11:
+        case 0x2F: return static_cast<uint32_t>((physVal * 255 + 50) / 100);
+        case 0x05:
+        case 0x0F:
+        case 0x46:
+        case 0x5C: return static_cast<uint32_t>(physVal + 40);
+        case 0x06:
+        case 0x07: return static_cast<uint32_t>(((physVal * 128) / 100) + 128);
+        case 0x0A: return static_cast<uint32_t>(physVal / 3);
+        case 0x0C: return static_cast<uint32_t>(physVal * 4);
+        case 0x0E: return static_cast<uint32_t>((physVal + 64) * 2);
+        case 0x10: return static_cast<uint32_t>(physVal * 100);
+        default:   return static_cast<uint32_t>(physVal);
+    }
 }
 
 void LcdExplorer::SetConnectionFlag(ConnectionFlags flag, bool connected) {

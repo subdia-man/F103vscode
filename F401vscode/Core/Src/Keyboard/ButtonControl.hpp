@@ -57,6 +57,7 @@ class ButtonControl {
 
 	Button _lastPressed = NoOne;
 	Button _prevRawButton = NoOne;
+	bool _numericMode = false;
 
 public:
 
@@ -66,6 +67,9 @@ public:
 	Button GetKeyPressed();
 	Button GetLastPressed();
 	Button Filter();
+	
+	void SetNumericMode(bool enable) { _numericMode = enable; }
+	bool IsNumericMode() const { return _numericMode; }
 
 private:
 

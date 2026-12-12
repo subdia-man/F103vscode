@@ -32,6 +32,10 @@ public:
     const ArbiterPidEntry* GetActiveEntryByIndex(uint8_t idx) const {
         return (idx < _entriesCount) ? &_entries[idx] : nullptr;
     }
+    // Обновить сырое значение PID по индексу в таблице активных записей (применяется на лету в RAM)
+    bool UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue);
+    // Перезаписать текущую конфигурацию из RAM обратно во Flash W25Q128 под тем же UID
+    bool SaveConfigToStorage(NoFsStorage& storage);
 
 
 private:

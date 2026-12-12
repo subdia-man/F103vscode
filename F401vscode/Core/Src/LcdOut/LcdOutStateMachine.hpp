@@ -7,6 +7,7 @@ enum LcdOutState {
 	FilesView,
 	FileDeleteModalView,
 	SlotDetailsView,
+	PidEditModalView,
 	MenuView,
 	PassOut,
 };

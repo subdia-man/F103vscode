@@ -3,7 +3,9 @@
 
 #include "ButtonControl.hpp"
 #include "ButtonDrawerAnimator.hpp"
-#include "LcdExplorer.hpp"
+#include "LcdOutStateMachine.hpp"
+
+class LcdExplorer;
 
 class LcdKeyController {
     LcdOutStateMachine* _lcdOutStateMachine;
@@ -14,7 +16,7 @@ public:
     LcdKeyController(LcdOutStateMachine& lcdOutStateMachine, ButtonControl& buttonControl, LcdExplorer& lcdExplorer)
         : _lcdOutStateMachine(&lcdOutStateMachine), _buttonControl(&buttonControl), _lcdExplorer(&lcdExplorer) {}
     ~LcdKeyController() {}
-
+    void SetNumericMode(bool enable) { _buttonControl->SetNumericMode(enable); }
     void Step();
 };
 
