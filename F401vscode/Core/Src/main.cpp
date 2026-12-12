@@ -32,6 +32,7 @@
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
 #include "MCP2515CAN.hpp"
 #include "OBDIICanInterfaceRespondent.hpp"
+#include "OBDIIProtocolArbiter.hpp"
 
 /* USER CODE END Includes */
 
@@ -79,6 +80,7 @@ ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _lcdExplorer);
 MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
+ObdIIProtocolArbiter _obdProtocolArbiter;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -143,10 +145,7 @@ int main(void) {
   MX_SPI2_Init();
   MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
-
   _noFsStorage.Init();
-  _lcdExplorer.Init();
-  
   /* USER CODE END 2 */
   /* USER CODE BEGIN CALLBACKS */
   _noFsStorage.SetOnStorageUpdatedCallback(
@@ -518,6 +517,9 @@ void StartCdcProcessTask(void const * argument) {
 }
 
 void StartLcdProcessTask(void const * argument) {
+  _lcdExplorer.Init();
+  _lcdExplorer.SetArbiter(_obdProtocolArbiter);
+  _lcdStateMachine.SetState(LcdOutState::SystemLoad); // <-- Start screen load
   for(;;) {
     _lcdExplorer.ProcessLcdState();
     osDelay(2);

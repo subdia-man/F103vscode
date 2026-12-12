@@ -9,6 +9,7 @@
 #include "LcdGraphics.h"
 #include "LcdOutStateMachine.hpp"
 #include "NoFsStorage.hpp"
+#include "ObdIIProtocolArbiter.hpp"
 
 #define INIT_LOAD_LINE_STARTX 				10 
 #define INIT_LOAD_LINE_10_PERCENTS_ENDX 	40	//for start init
@@ -50,6 +51,7 @@ class LcdExplorer {
 	FiesView_t _filesView;
 	LcdOutState _storedLcdMachineState = LcdOutState::Deinitted;
 	LcdOutStateMachine* _lcdStateMachine;
+	ObdIIProtocolArbiter* _arbiter;
 	etl::map<LCD_Line, uint32_t, MAX_FILES_NUMBER> _screenRowObjects;
 	volatile bool _needRedraw = false; //force screen redraw
 	volatile bool _needStatusRedraw = false;
@@ -65,6 +67,11 @@ public:
 
 	LcdExplorer(LcdOutStateMachine& lcdOutStateMachine) : _lcdStateMachine(&lcdOutStateMachine) {}
 	~LcdExplorer() {}
+
+	void SetArbiter(ObdIIProtocolArbiter& arbiter) {
+		_arbiter = &arbiter;
+	}
+
 	void OnStorageUpdated();
 	void Init();
 	void ProcessLcdState();

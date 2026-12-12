@@ -35,7 +35,8 @@ void ButtonDrawerAnimator::Init() {
 	return;
 }
 
-void ButtonDrawerAnimator::DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, const std::string& title, uint32_t uid, bool isSelected) {
+void ButtonDrawerAnimator::DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, const std::string& title, uint32_t uid, 
+		bool isSelected, bool isLoaded) {
 	const uint8_t startY = 34 + (cardIndex * 31); // 27px высота карточки + 4px отступ
 	const uint8_t height = 27;
 	const uint16_t startX = 8;
@@ -68,17 +69,21 @@ void ButtonDrawerAnimator::DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, cons
 	_lcdGraphics->SetCursor(startX + 46, textY);
 	_lcdGraphics->WriteString((char*)shortTitle.c_str(), titleColor);
 
-	// 3. UID в формате 0x47033129 и стрелка '>' для активного слота
-	char uidBuf[16];
-	snprintf(uidBuf, sizeof(uidBuf), "0x%08lX", (unsigned long)uid);
-	_lcdGraphics->SetCursor(startX + width - 98, textY);
-	_lcdGraphics->WriteString(uidBuf, isSelected ? UI_COLOR_TEXT_MAIN : UI_COLOR_TEXT_MUTED);
-
+	// 3. Правая часть: индикатор [ACTIVE] для загруженного в эмулятор слота или UID для остальных
+	if (isLoaded) {
+		const char* activeTag = "[ACTIVE]";
+		_lcdGraphics->SetCursor(startX + width - 86, textY);
+		_lcdGraphics->WriteString((char*)activeTag, UI_COLOR_ACCENT_GREEN);
+	} else {
+		char uidBuf[16];
+		snprintf(uidBuf, sizeof(uidBuf), "0x%08lX", (unsigned long)uid);
+		_lcdGraphics->SetCursor(startX + width - 98, textY);
+		_lcdGraphics->WriteString(uidBuf, isSelected ? UI_COLOR_TEXT_MAIN : UI_COLOR_TEXT_MUTED);
+	}
 	if (isSelected) {
 		_lcdGraphics->SetCursor(startX + width - 14, textY);
 		_lcdGraphics->WriteChar('>', UI_COLOR_ACCENT_CYAN);
 	}
-
 	_lcdGraphics->SetBackgroundColor(prevBg);
 }
 
