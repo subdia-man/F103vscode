@@ -56,6 +56,7 @@ enum Button {
 class ButtonControl {
 
 	Button _lastPressed = NoOne;
+	Button _prevRawButton = NoOne;
 
 public:
 

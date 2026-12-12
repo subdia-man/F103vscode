@@ -76,7 +76,7 @@ W25Q128Driver _flashDevice;
 NoFsStorage _noFsStorage;
 FileUIDGenerator _fileUidGenerator;
 ButtonControl _buttonControl;
-LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _ButtonDrawerAnimator);
+LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _lcdExplorer);
 MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
 /* USER CODE END PV */

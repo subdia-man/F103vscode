@@ -38,6 +38,11 @@ void LcdExplorer::ProcessLcdState() {
 			_ButtonDrawerAnimator.DrawConnectionBadges(_activeConnections);
 		}
 	}
+	if (_pendingKey != Button::NoOne) {
+    Button key = _pendingKey;
+    _pendingKey = Button::NoOne;
+    HandleKeyEvent(key);
+	}
 	return;
 }
 
@@ -64,6 +69,101 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
 		break;
 	}
 	return;
+}
+
+void LcdExplorer::RenderVisibleSlotCards() {
+    uint8_t count = _noFsStorage.GetNumberOfUids();
+
+    // Очищаем только среднюю зону карточек (y: 30 .. 198), не трогая шапку и подвал
+    _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
+
+    if (count == 0) {
+        _selectedSlotIndex = 0;
+        _scrollOffset = 0;
+        _lcdGraphics.SetTextPosition(Sixth, 12);
+        _lcdGraphics.WriteString((char*)"No saved configs", UI_COLOR_TEXT_MUTED);
+        return;
+    }
+
+    // Корректируем индекс и окно прокрутки (макс. 5 карточек на экране)
+    if (_selectedSlotIndex >= count) {
+        _selectedSlotIndex = count - 1;
+    }
+    if (_selectedSlotIndex < _scrollOffset) {
+        _scrollOffset = _selectedSlotIndex;
+    } else if (_selectedSlotIndex >= _scrollOffset + 5) {
+        _scrollOffset = _selectedSlotIndex - 4;
+    }
+
+    uint8_t visibleCount = ((count - _scrollOffset) > 5) ? 5 : (count - _scrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realSlotIdx = _scrollOffset + i;
+        uint32_t uid = _noFsStorage.GetFileUids().at(realSlotIdx);
+        bool isSelected = (realSlotIdx == _selectedSlotIndex);
+
+        _ButtonDrawerAnimator.DrawSlotCard(
+            i,
+            realSlotIdx + 1,
+            GetCarNameAndModel(realSlotIdx),
+            uid,
+            isSelected
+        );
+    }
+}
+
+void LcdExplorer::HandleKeyEvent(Button key) {
+    if (key == Button::NoOne) return;
+
+    uint8_t count = _noFsStorage.GetNumberOfUids();
+
+    switch (_storedLcdMachineState) {
+        case LcdOutState::FilesView: {
+            if (count == 0) break;
+
+            if (key == Button::ArrowUp) {
+                _selectedSlotIndex = (_selectedSlotIndex > 0) ? (_selectedSlotIndex - 1) : (count - 1);
+                RenderVisibleSlotCards();
+            } else if (key == Button::ArrowDown) {
+                _selectedSlotIndex = (_selectedSlotIndex + 1 < count) ? (_selectedSlotIndex + 1) : 0;
+                RenderVisibleSlotCards();
+            } else if (key == Button::Enter) {
+                // Анимация VIEW / LOAD и загрузка выбранного слота в активную эмуляцию
+                _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdViewButton);
+                uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
+                // Вызов твоего метода загрузки конфигурации по uid в OBD-II респондент:
+                // LoadConfigToEmulator(uid);
+            } else if (key == Button::Escape) {
+                // Анимация DELETE и открытие модалки подтверждения
+                _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdDeleteButton);
+                _lcdStateMachine->SetState(LcdOutState::FileDeleteModalView);
+            }
+        } break;
+
+        case LcdOutState::FileDeleteModalView: {
+            if (key == Button::ArrowLeft || key == Button::ArrowRight) {
+                OnModalNavToggle();
+            } else if (key == Button::Enter) {
+                if (_modalFocus == ModalButtonFocus::Confirm) {
+                    _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdConfirmButton);
+                    if (count > 0 && _selectedSlotIndex < count) {
+                        uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
+                        _noFsStorage.DeleteRecord(uid);
+                    }
+                } else {
+                    _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdCancelButton);
+                }
+                _lcdStateMachine->SetState(LcdOutState::FilesView);
+                _needRedraw = true;
+            } else if (key == Button::Escape) {
+                _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdCancelButton);
+                _lcdStateMachine->SetState(LcdOutState::FilesView);
+                _needRedraw = true;
+            }
+        } break;
+
+        default:
+            break;
+    }
 }
 
 void LcdExplorer::DrawFileDeleteModalView() {
@@ -180,21 +280,7 @@ void LcdExplorer::DrawScreenViewFiles() {
 		_lcdGraphics.SetTextPosition(Sixth, 12);
 		_lcdGraphics.WriteString((char*)"No saved configs", UI_COLOR_TEXT_MUTED);
 	} else {
-		// Отрисовываем до 5 карточек на экран (выделяем первую по умолчанию)
-		uint8_t visibleCount = (count > 5) ? 5 : count;
-		for (uint8_t i = 0; i < visibleCount; i++) {
-			uint32_t uid = _noFsStorage.GetFileUids().at(i);
-			LCD_Line rowLine = (LCD_Line)(FILE_VIEW_DATA_FIRST_LINE + i);
-			_screenRowObjects.emplace(rowLine, uid);
-
-			_ButtonDrawerAnimator.DrawSlotCard(
-				i,
-				i + 1,
-				GetCarNameAndModel(i),
-				uid,
-				(i == 0) // Первая карточка активна при открытии
-			);
-		}
+		RenderVisibleSlotCards();
 		_filesView.selectedLine = FILE_VIEW_DATA_FIRST_LINE;
 	}
 
