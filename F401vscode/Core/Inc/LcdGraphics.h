@@ -68,12 +68,13 @@ public:
 
 	void WriteChar(char ch, uint16_t color);
 	void WriteString(char* str, uint16_t color);
-	void DrawHorizontalLine(uint16_t startx, uint16_t endx, uint8_t y, uint16_t color);
-	void DrawVerticalLine(uint16_t x, uint16_t starty, uint8_t endy, uint16_t color);
-	void DrawLine(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color);
+
+	void DrawLine(uint16_t startx, uint16_t endx, uint16_t starty, uint16_t endy, uint16_t color);
+	void DrawHorizontalLine(uint16_t startx, uint16_t endx, uint16_t y, uint16_t color);
+	void DrawVerticalLine(uint16_t x, uint16_t starty, uint16_t endy, uint16_t color);
+	void DrawRectangle(uint16_t startx, uint16_t endx, uint16_t starty, uint16_t endy, uint16_t color);
 	void DrawRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color);
 	void FillRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color);
-	void DrawRectangle(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color);
 	void FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
 	void ClearScreen();
 	void SetTextPosition(LCD_Line line, uint8_t chars);
