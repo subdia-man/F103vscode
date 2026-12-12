@@ -39,9 +39,9 @@ void LcdExplorer::ProcessLcdState() {
 		}
 	}
 	if (_pendingKey != Button::NoOne) {
-    Button key = _pendingKey;
-    _pendingKey = Button::NoOne;
-    HandleKeyEvent(key);
+    	Button key = _pendingKey;
+    	_pendingKey = Button::NoOne;
+    	HandleKeyEvent(key);
 	}
 	return;
 }
@@ -95,20 +95,23 @@ void LcdExplorer::RenderVisibleSlotCards() {
         _scrollOffset = _selectedSlotIndex - 4;
     }
 
-    uint8_t visibleCount = ((count - _scrollOffset) > 5) ? 5 : (count - _scrollOffset);
-    for (uint8_t i = 0; i < visibleCount; i++) {
-        uint8_t realSlotIdx = _scrollOffset + i;
-        uint32_t uid = _noFsStorage.GetFileUids().at(realSlotIdx);
-        bool isSelected = (realSlotIdx == _selectedSlotIndex);
+    uint32_t activeUid = _arbiter ? _arbiter->GetActiveUid() : 0;
+	uint8_t visibleCount = ((count - _scrollOffset) > 5) ? 5 : (count - _scrollOffset);
+	for (uint8_t i = 0; i < visibleCount; i++) {
+		uint8_t realSlotIdx = _scrollOffset + i;
+		uint32_t uid = _noFsStorage.GetFileUids().at(realSlotIdx);
+		bool isSelected = (realSlotIdx == _selectedSlotIndex);
+		bool isLoaded   = (activeUid != 0 && uid == activeUid);
 
-        _ButtonDrawerAnimator.DrawSlotCard(
-            i,
-            realSlotIdx + 1,
-            GetCarNameAndModel(realSlotIdx),
-            uid,
-            isSelected
-        );
-    }
+		_ButtonDrawerAnimator.DrawSlotCard(
+			i,
+			realSlotIdx + 1,
+			GetCarNameAndModel(realSlotIdx),
+			uid,
+			isSelected,
+			isLoaded
+		);
+	}
 }
 
 void LcdExplorer::HandleKeyEvent(Button key) {
@@ -231,7 +234,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Sixth, 0);
 	_lcdGraphics.SetTextPosition(Sixth, 2);
 	_lcdGraphics.WriteString((char*)"[1/3] USB CDC ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(350);
+	LcdExplorerDelay(500);
 
 	// Этап 2: W25Q128 Flash (NoFsStorage)
 	_lcdGraphics.ClearString(Seventh, 0);
@@ -245,7 +248,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Seventh, 0);
 	_lcdGraphics.SetTextPosition(Seventh, 2);
 	_lcdGraphics.WriteString((char*)"[2/3] Flash storage ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(350);
+	LcdExplorerDelay(500);
 
 	// Этап 3: CAN MCP2515
 	_lcdGraphics.ClearString(Eighth, 0);
@@ -259,15 +262,16 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Eighth, 0);
 	_lcdGraphics.SetTextPosition(Eighth, 2);
 	_lcdGraphics.WriteString((char*)"[3/3] CAN interface ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(450);
+	LcdExplorerDelay(500);
 
 	// Финальный статус готовности
 	_lcdGraphics.ClearString(Eleventh, 0);
 	_lcdGraphics.SetTextPosition(Eleventh, 11);
 	_lcdGraphics.WriteString((char*)"EMU SYSTEM READY", UI_COLOR_ACCENT_CYAN);
-	LcdExplorerDelay(700);
+	LcdExplorerDelay(800);
 
 	_lcdGraphics.ClearScreen();
+	_lcdStateMachine->SetState(LcdOutState::FilesView);
 	return;
 }
 

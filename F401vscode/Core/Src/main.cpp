@@ -145,10 +145,7 @@ int main(void) {
   MX_SPI2_Init();
   MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
-
   _noFsStorage.Init();
-  _lcdExplorer.Init();
-  
   /* USER CODE END 2 */
   /* USER CODE BEGIN CALLBACKS */
   _noFsStorage.SetOnStorageUpdatedCallback(
@@ -520,7 +517,9 @@ void StartCdcProcessTask(void const * argument) {
 }
 
 void StartLcdProcessTask(void const * argument) {
+  _lcdExplorer.Init();
   _lcdExplorer.SetArbiter(_obdProtocolArbiter);
+  _lcdStateMachine.SetState(LcdOutState::SystemLoad); // <-- Start screen load
   for(;;) {
     _lcdExplorer.ProcessLcdState();
     osDelay(2);

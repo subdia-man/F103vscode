@@ -6,12 +6,7 @@ void LcdKeyController::Step() {
         return;
     }
 
-    LcdOutState state = _lcdOutStateMachine->GetState();
-    if (state == LcdOutState::Deinitted) {
-        _lcdOutStateMachine->SetState(LcdOutState::SystemLoad);
-        return;
+    if (_lcdOutStateMachine->GetState() != LcdOutState::Deinitted) {
+        _lcdExplorer->EnqueueKeyEvent(button);
     }
-
-    // Передаём нажатую кнопку в LcdExplorer (обработается в задаче UI)
-    _lcdExplorer->EnqueueKeyEvent(button);
 }

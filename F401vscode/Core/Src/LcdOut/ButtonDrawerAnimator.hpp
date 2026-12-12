@@ -128,7 +128,8 @@ public:
 
 	void Init();
 
-	void DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, const std::string& title, uint32_t uid, bool isSelected);
+	void DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, const std::string& title, uint32_t uid, 
+		bool isSelected, bool isLoaded = false);
 
 	void DrawButton(lcdButton button, uint16_t bgColor);
 	void AnimateButton(lcdButton button);
