@@ -9,8 +9,8 @@
 #endif //_BUTTON_CONTROL_USE_FREERTOS
 
 #define C1_Pin 		GPIO_PIN_1  	// PA1 - output - pin2 - C1 Column1 (Keys 1, 4, 7, *)
-#define C2_Pin 		GPIO_PIN_2  	// PA2 - output - pin3 - C2 Column2 (Keys 2, 5, 8, 0)
-#define C3_Pin 		GPIO_PIN_3  	// PA3 - output - pin4 - C3 Column3 (Keys 3, 6, 9, #)
+#define C2_Pin 		GPIO_PIN_0  	// PA0 - output - pin3 - C2 Column2 (Keys 2, 5, 8, 0)
+#define C3_Pin 		GPIO_PIN_8  	// PA8 - output - pin4 - C3 Column3 (Keys 3, 6, 9, #)
 #define C4_Pin 		GPIO_PIN_4  	// PA4 - output - pin5 - C4 Column4 (Keys A, B, C, D)
 #define Column_Port GPIOA
 
@@ -67,7 +67,7 @@ public:
 	Button GetKeyPressed();
 	Button GetLastPressed();
 	Button Filter();
-	
+
 	void SetNumericMode(bool enable) { _numericMode = enable; }
 	bool IsNumericMode() const { return _numericMode; }
 
