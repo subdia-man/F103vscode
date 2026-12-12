@@ -34,6 +34,7 @@
 #include "KLineInterfaceRespondent.hpp"
 #include "OBDIICanInterfaceRespondent.hpp"
 #include "OBDIIProtocolArbiter.hpp"
+#include "Elm327BleRespondent.hpp"
 
 /* USER CODE END Includes */
 
@@ -67,6 +68,8 @@ osThreadId cdcProcessTaskHandle;
 osThreadId lcdProcessTaskHandle;
 osThreadId kbdProcessTaskHandle;
 osThreadId canProcessTaskHandle;
+osThreadId klineProcessTaskHandle;
+osThreadId bleProcessTaskHandle;
 
 SemaphoreHandle_t xLcdSemaphore = NULL;
 
@@ -85,6 +88,7 @@ MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
 KLineInterfaceRespondent _kLineInterfaceRespondent;
 ObdIIProtocolArbiter _obdProtocolArbiter;
+Elm327BleRespondent _elm327BleRespondent(_obdProtocolArbiter);
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -104,6 +108,8 @@ void StartCdcProcessTask(void const * argument);
 void StartLcdProcessTask(void const * argument);
 void StartKeyboardProcessTask(void const * argument);
 void CanRxTask(void const * argument);
+void KLineTask(void const * argument);
+void BluetoothTask(void const * argument);
 
 namespace {
 constexpr TickType_t kStorageWaitTimeout = pdMS_TO_TICKS(10000);
@@ -201,6 +207,12 @@ int main(void) {
 
   osThreadDef(canRxTask, CanRxTask, osPriorityNormal, 0, 512);
   canProcessTaskHandle = osThreadCreate(osThread(canRxTask), NULL);
+
+  osThreadDef(KLineTask, KLineTask, osPriorityNormal, 0, 512);
+  klineProcessTaskHandle = osThreadCreate(osThread(KLineTask), NULL);
+
+  osThreadDef(BluetoothTask, BluetoothTask, osPriorityNormal, 0, 512);
+  bleProcessTaskHandle = osThreadCreate(osThread(BluetoothTask), NULL);
   
   /* USER CODE END RTOS_THREADS */
 
@@ -663,6 +675,20 @@ void CanRxTask(void const* argument) {
     }
 }
 
+void KLineTask(void const * argument) {
+  for(;;) {
+    
+  }
+}
+
+void BluetoothTask(void const * argument) {
+  _elm327BleRespondent.Init();
+  for(;;) {
+    _elm327BleRespondent.Step();
+    _lcdExplorer.SetConnectionFlag(CONN_BLE, _elm327BleRespondent.IsConnected());
+    osDelay(5);
+  }
+}
  /* USER CODE END 6 */
 
 /**
@@ -688,15 +714,21 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 extern KLineInterfaceRespondent _kLineInterfaceRespondent;
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
-    if (huart->Instance == USART2) {
-        _kLineInterfaceRespondent.OnUartRxCompleteFromIsr();
-    }
+  if (huart->Instance == USART1) {
+   _elm327BleRespondent.OnUartRxCompleteFromIsr();
+   }
+   if (huart->Instance == USART2) {
+       _kLineInterfaceRespondent.OnUartRxCompleteFromIsr();
+   }
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
-    if (huart->Instance == USART2) {
-        _kLineInterfaceRespondent.OnUartErrorFromIsr();
-    }
+  if (huart->Instance == USART1) {
+   _elm327BleRespondent.OnUartErrorFromIsr();
+  }
+  if (huart->Instance == USART2) {
+   _kLineInterfaceRespondent.OnUartErrorFromIsr();
+  }
 }
 
 /* USER CODE BEGIN DMA IRQ */

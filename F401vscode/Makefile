@@ -87,10 +87,11 @@ Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c
 CPP_SOURCES =  \
 Core/Src/main.cpp \
 Core/Src/LcdGraphics.cpp \
+Core/Src/Bluetooth/Elm327BleRespondent.cpp \
 Core/Src/CDCExchangeProtocol/CDCProtocolFormer.cpp \
 Core/Src/CDCExchangeProtocol/CDCProtocolTransceiver.cpp \
 Core/Src/CfgFileStorageRoutines/W25Q128Driver.cpp \
-Core/CfgFileStorageRoutines/NoFsStorage.cpp \
+Core/Src/CfgFileStorageRoutines/NoFsStorage.cpp\
 Core/Src/Keyboard/ButtonControl.cpp \
 Core/Src/Keyboard/LcdKeyController.cpp \
 Core/Src/LcdOut/LcdExplorer.cpp \
@@ -196,7 +197,8 @@ C_INCLUDES =  \
 # CPP includes
 CPP_INCLUDES =  \
 -ICore/Inc \
--ICore/Src/CDCExchangeProtocol \
+-ICore/Src/Bluetooth\
+-ICore/Src/CDCExchangeProtocol\
 -ICore/Src/CfgFileStorageRoutines\
 -ICore/Src/OBDII\
 -IUSB_DEVICE/App \

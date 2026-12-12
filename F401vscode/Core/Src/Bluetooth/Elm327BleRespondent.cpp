@@ -1,0 +1,241 @@
+#include "Elm327BleRespondent.hpp"
+#include <cctype>
+
+void Elm327BleRespondent::Init() {
+    _rxQueue.clear();
+    _cmdLen = 0;
+    _isConnected = false;
+    _echoEnabled = true;
+    _linefeedEnabled = false;
+    _spacesEnabled = true;
+    _headersEnabled = false;
+
+    if (_arbiter && _arbiter->GetActiveEntriesCount() == 0) {
+        _arbiter->InitDefault();
+    }
+
+    // Опционально: задаём красивое имя Bluetooth-устройства при старте (HC-06 принимает AT-команды без \r\n, пока не подключён)
+    const char* setNameCmd = "AT+NAMEECU_Emulator";
+    HAL_UART_Transmit(&huart1, reinterpret_cast<uint8_t*>(const_cast<char*>(setNameCmd)), strlen(setNameCmd), 100);
+
+    StartUartRxIt();
+}
+
+void Elm327BleRespondent::StartUartRxIt() {
+    HAL_UART_Receive_IT(&huart1, &_rxByteTmp, 1);
+}
+
+void Elm327BleRespondent::OnUartRxCompleteFromIsr() {
+    if (!_rxQueue.full()) {
+        _rxQueue.push(_rxByteTmp);
+    }
+    StartUartRxIt();
+}
+
+void Elm327BleRespondent::OnUartErrorFromIsr() {
+    __HAL_UART_CLEAR_OREFLAG(&huart1);
+    __HAL_UART_CLEAR_FEFLAG(&huart1);
+    StartUartRxIt();
+}
+
+void Elm327BleRespondent::SendString(const char* str) {
+    if (!str) return;
+    uint16_t len = static_cast<uint16_t>(strlen(str));
+    if (len > 0) {
+        HAL_UART_Transmit(&huart1, reinterpret_cast<uint8_t*>(const_cast<char*>(str)), len, 100);
+    }
+}
+
+void Elm327BleRespondent::SendElmPrompt(const char* body) {
+    if (body && body[0] != '\0') {
+        SendString(body);
+    }
+    SendString(_linefeedEnabled ? "\r\n\r\n>" : "\r\r>");
+}
+
+void Elm327BleRespondent::Step() {
+    uint32_t now = HAL_GetTick();
+
+    while (!_rxQueue.empty()) {
+        uint8_t b = _rxQueue.front();
+        _rxQueue.pop();
+
+        char ch = static_cast<char>(b);
+
+        // Игнорируем \n, концом команды ELM327 всегда является \r (0x0D)
+        if (ch == '\n') {
+            continue;
+        }
+
+        if (_echoEnabled) {
+            char echoStr[2] = { ch, '\0' };
+            SendString(echoStr);
+        }
+
+        if (ch == '\r') {
+            _cmdBuf[_cmdLen] = '\0';
+            if (_cmdLen > 0) {
+                _lastActivityTick = now;
+                _isConnected = true;
+                ProcessCommandLine(_cmdBuf);
+            } else {
+                SendElmPrompt("");
+            }
+            _cmdLen = 0;
+        } else {
+            if (_cmdLen < CMD_BUF_SIZE - 1) {
+                _cmdBuf[_cmdLen++] = ch;
+            }
+        }
+    }
+
+    // Проверка таймаута отключения мобильного приложения
+    if (_isConnected && (now - _lastActivityTick) >= SESSION_TIMEOUT_MS) {
+        _isConnected = false;
+    }
+}
+
+void Elm327BleRespondent::ProcessCommandLine(char* line) {
+    // Убираем пробелы и приводим к верхнему регистру для удобного разбора
+    char clean[CMD_BUF_SIZE];
+    uint8_t j = 0;
+    for (uint8_t i = 0; line[i] != '\0' && j < CMD_BUF_SIZE - 1; ++i) {
+        if (line[i] != ' ' && line[i] != '\t') {
+            clean[j++] = static_cast<char>(toupper(static_cast<unsigned char>(line[i])));
+        }
+    }
+    clean[j] = '\0';
+
+    if (j == 0) {
+        SendElmPrompt("");
+        return;
+    }
+
+    // Если строка начинается с "AT" — это конфигурационная команда ELM327
+    if (clean[0] == 'A' && clean[1] == 'T') {
+        HandleAtCommand(clean + 2);
+    } else {
+        // Иначе это диагностический HEX-запрос OBD-II (например, "0100", "010C")
+        HandleObdHexCommand(clean);
+    }
+}
+
+void Elm327BleRespondent::HandleAtCommand(const char* cmd) {
+    if (strcmp(cmd, "Z") == 0 || strcmp(cmd, "WS") == 0) {
+        _echoEnabled = true;
+        _linefeedEnabled = false;
+        _spacesEnabled = true;
+        _headersEnabled = false;
+        SendElmPrompt("ELM327 v1.5");
+    } else if (strcmp(cmd, "I") == 0) {
+        SendElmPrompt("ELM327 v1.5");
+    } else if (strcmp(cmd, "@1") == 0) {
+        SendElmPrompt("OBDII to RS232 Interpreter");
+    } else if (strcmp(cmd, "@2") == 0) {
+        SendElmPrompt("ECU_EMU");
+    } else if (strcmp(cmd, "E0") == 0) {
+        _echoEnabled = false;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "E1") == 0) {
+        _echoEnabled = true;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "L0") == 0) {
+        _linefeedEnabled = false;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "L1") == 0) {
+        _linefeedEnabled = true;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "S0") == 0) {
+        _spacesEnabled = false;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "S1") == 0) {
+        _spacesEnabled = true;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "H0") == 0) {
+        _headersEnabled = false;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "H1") == 0) {
+        _headersEnabled = true;
+        SendElmPrompt("OK");
+    } else if (strcmp(cmd, "DP") == 0) {
+        SendElmPrompt("AUTO, ISO 15765-4 (CAN 11/500)");
+    } else if (strcmp(cmd, "DPN") == 0) {
+        SendElmPrompt("A6");
+    } else if (strcmp(cmd, "RV") == 0) {
+        SendElmPrompt("12.6V");
+    } else if (strcmp(cmd, "PC") == 0) {
+        // Protocol Close — приложение закрывает соединение
+        SendElmPrompt("OK");
+        _isConnected = false;
+    } else {
+        // Все остальные стандартные команды настройки (SP0, AT1, AT2, STxx, CAF0/1) подтверждаем "OK"
+        SendElmPrompt("OK");
+    }
+}
+
+int8_t Elm327BleRespondent::HexCharToNibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+uint8_t Elm327BleRespondent::ParseHexBytes(const char* str, uint8_t* outBytes, uint8_t maxBytes) {
+    uint8_t count = 0;
+    for (uint8_t i = 0; str[i] != '\0' && str[i + 1] != '\0' && count < maxBytes; i += 2) {
+        int8_t hi = HexCharToNibble(str[i]);
+        int8_t lo = HexCharToNibble(str[i + 1]);
+        if (hi < 0 || lo < 0) {
+            return 0;
+        }
+        outBytes[count++] = static_cast<uint8_t>((hi << 4) | lo);
+    }
+    return count;
+}
+
+void Elm327BleRespondent::HandleObdHexCommand(const char* cmd) {
+    if (!_arbiter) {
+        SendElmPrompt("NO DATA");
+        return;
+    }
+
+    uint8_t reqBytes[8] = {0};
+    uint8_t reqLen = ParseHexBytes(cmd, reqBytes, sizeof(reqBytes));
+    if (reqLen < 2) {
+        SendElmPrompt("?");
+        return;
+    }
+
+    uint8_t service = reqBytes[0];
+    uint8_t pid     = reqBytes[1];
+
+    uint8_t payload[16] = {0};
+    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload));
+    if (payloadLen == 0) {
+        SendElmPrompt("NO DATA");
+        return;
+    }
+
+    // Формируем ASCII-строку ответа (с заголовком 7E8, если включён ATH1, и с пробелами, если ATS1)
+    char respStr[64] = {0};
+    uint8_t pos = 0;
+
+    if (_headersEnabled) {
+        pos += snprintf(respStr + pos, sizeof(respStr) - pos, _spacesEnabled ? "7E8 %02X " : "7E8%02X", payloadLen);
+    }
+
+    for (uint8_t i = 0; i < payloadLen && pos < sizeof(respStr) - 4; ++i) {
+        if (_spacesEnabled && i + 1 < payloadLen) {
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos, "%02X ", payload[i]);
+        } else {
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos, "%02X", payload[i]);
+        }
+    }
+
+    SendElmPrompt(respStr);
+}
+
+uint8_t* Elm327BleRespondent::RecognizeRequestAndGetResponse(uint8_t* data, uint8_t size) {
+    (void)data;
+    (void)size;
+    return nullptr;
+}
