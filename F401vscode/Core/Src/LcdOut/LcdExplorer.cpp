@@ -223,7 +223,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Sixth, 0);
 	_lcdGraphics.SetTextPosition(Sixth, 2);
 	_lcdGraphics.WriteString((char*)"[1/3] Init USB CDC...", UI_COLOR_TEXT_MAIN);
-
+	LcdExplorerDelay(300);
 	while (_cdcProtocolTransceiver.GetStateOfTheStateMachine() != CDCProtocolTransceiver::CDCFree) {
 		if ((xTaskGetTickCount() - usbStartTick) >= usbTimeoutTicks) {
 			break;
@@ -234,12 +234,13 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Sixth, 0);
 	_lcdGraphics.SetTextPosition(Sixth, 2);
 	_lcdGraphics.WriteString((char*)"[1/3] USB CDC ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(500);
+	LcdExplorerDelay(400);
 
 	// Этап 2: W25Q128 Flash (NoFsStorage)
 	_lcdGraphics.ClearString(Seventh, 0);
 	_lcdGraphics.SetTextPosition(Seventh, 2);
 	_lcdGraphics.WriteString((char*)"[2/3] Mount W25Q128 Flash...", UI_COLOR_TEXT_MAIN);
+	LcdExplorerDelay(500);
 
 	while (!_noFsStorage.IsInit()) {
 		vTaskDelay(pdMS_TO_TICKS(5));
@@ -248,12 +249,13 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Seventh, 0);
 	_lcdGraphics.SetTextPosition(Seventh, 2);
 	_lcdGraphics.WriteString((char*)"[2/3] Flash storage ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(500);
+	LcdExplorerDelay(400);
 
 	// Этап 3: CAN MCP2515
 	_lcdGraphics.ClearString(Eighth, 0);
 	_lcdGraphics.SetTextPosition(Eighth, 2);
 	_lcdGraphics.WriteString((char*)"[3/3] Init CAN MCP2515...", UI_COLOR_TEXT_MAIN);
+	LcdExplorerDelay(500);
 
 	while (!_mcp2515Can.IsInitted()) {
 		vTaskDelay(pdMS_TO_TICKS(5));
@@ -262,7 +264,7 @@ void LcdExplorer::DrawScreenViewSystemInit() {
 	_lcdGraphics.ClearString(Eighth, 0);
 	_lcdGraphics.SetTextPosition(Eighth, 2);
 	_lcdGraphics.WriteString((char*)"[3/3] CAN interface ready", UI_COLOR_ACCENT_GREEN);
-	LcdExplorerDelay(500);
+	LcdExplorerDelay(400);
 
 	// Финальный статус готовности
 	_lcdGraphics.ClearString(Eleventh, 0);

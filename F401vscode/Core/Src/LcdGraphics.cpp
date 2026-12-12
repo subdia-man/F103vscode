@@ -19,20 +19,18 @@ void LcdGraphics::WriteString(char* str, uint16_t color) {
     return _lcdDriver.DrawString(ST7789v.CurrentX, ST7789v.CurrentY, str, color, _currentBGColor);
 }
 
-void LcdGraphics::DrawLine(uint16_t startx, uint16_t endx, 
-			  uint8_t starty, uint8_t endy, uint16_t color) {
-	_lcdDriver.DrawLine(startx, starty, endx, endy, color);
-    return;
+void LcdGraphics::DrawLine(uint16_t startx, uint16_t endx, uint16_t starty, uint16_t endy, uint16_t color) {
+    _lcdDriver.DrawLine(startx, starty, endx, endy, color);
 }
 
-void LcdGraphics::DrawHorizontalLine(uint16_t startx, uint16_t endx, uint8_t y, uint16_t color) {
-    DrawLine(startx, endx, y, y, color);
-    return;
-} 
+void LcdGraphics::DrawHorizontalLine(uint16_t startx, uint16_t endx, uint16_t y, uint16_t color) {
+    if (endx < startx) std::swap(startx, endx);
+    _lcdDriver.FillRect(startx, y, endx - startx + 1, 1, color);
+}
 
-void LcdGraphics::DrawVerticalLine(uint16_t x, uint16_t starty, uint8_t endy, uint16_t color) {
-    DrawLine(x, x, starty, endy, color);
-    return;
+void LcdGraphics::DrawVerticalLine(uint16_t x, uint16_t starty, uint16_t endy, uint16_t color) {
+    if (endy < starty) std::swap(starty, endy);
+    _lcdDriver.FillRect(x, starty, 1, endy - starty + 1, color);
 }
 
 void LcdGraphics::DrawRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h, uint8_t r, uint16_t color) {
@@ -110,12 +108,11 @@ void LcdGraphics::FillRoundRect(uint16_t x0, uint16_t y0, uint16_t w, uint16_t h
     }
 }
 
-void LcdGraphics::DrawRectangle(uint16_t startx, uint16_t endx, uint8_t starty, uint8_t endy, uint16_t color) {
-    _lcdDriver.DrawLine(startx, starty, endx, starty, color);
-    _lcdDriver.DrawLine(startx, endy, endx, endy, color);
-    _lcdDriver.DrawLine(startx, starty, startx, endy, color);
-    _lcdDriver.DrawLine(endx, starty, endx, endy, color);
-    return;
+void LcdGraphics::DrawRectangle(uint16_t startx, uint16_t endx, uint16_t starty, uint16_t endy, uint16_t color) {
+    DrawHorizontalLine(startx, endx, starty, color);
+    DrawHorizontalLine(startx, endx, endy, color);
+    DrawVerticalLine(startx, starty, endy, color);
+    DrawVerticalLine(endx, starty, endy, color);
 }
 
 void LcdGraphics::FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {

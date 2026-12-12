@@ -105,50 +105,71 @@ void ST7789vLcdDriver::DrawLine(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t 
 }
 
 void ST7789vLcdDriver::DrawChar(uint16_t x, uint16_t y, char ch, uint16_t color, uint16_t bg_color) {
-    if (x + _font.CHAR_WIDTH > ST7789_WIDTH || 
+    if (x + _font.CHAR_WIDTH > ST7789_WIDTH ||
         y + _font.CHAR_HEIGHT > ST7789_HEIGHT) return;
-    
+
     const uint8_t* font_data = Font8x16_GetChar(static_cast<uint8_t>(ch));
-    
+    uint16_t fgSwapped = __REV16(color);
+    uint16_t bgSwapped = __REV16(bg_color);
+
+    uint16_t idx = 0;
     for (uint8_t row = 0; row < _font.CHAR_HEIGHT; row++) {
         uint8_t line = font_data[row];
         for (uint8_t col = 0; col < _font.CHAR_WIDTH; col++) {
-            if (line & (0x80 >> col)) {
-                DrawPixel(x + col, y + row, color);
-            } else if (bg_color != _colors.BLACK) {
-                DrawPixel(x + col, y + row, bg_color);
-            }
+            dmaTxPixels[idx++] = (line & (0x80 >> col)) ? fgSwapped : bgSwapped;
         }
     }
-    return;
+
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+    SetWindow(x, y, x + _font.CHAR_WIDTH - 1, y + _font.CHAR_HEIGHT - 1);
+    WriteData(reinterpret_cast<uint8_t*>(dmaTxPixels), idx * 2);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
 }
 
 void ST7789vLcdDriver::DrawString(uint16_t x, uint16_t y, const char* str, uint16_t color, uint16_t bg_color) {
-    uint16_t current_x = x;
+    if (!str || y + _font.CHAR_HEIGHT > ST7789_HEIGHT) return;
+
+    // Собираем всю строку целиком в буфер dmaTxPixels (до 40 символов * 8 * 16 = 5120 пикселей, но в dmaTxPixels у нас 3840 пикселей = до 30 символов за 1 DMA-пакет!)
+    uint16_t fgSwapped = __REV16(color);
+    uint16_t bgSwapped = __REV16(bg_color);
+
+    // Считаем сколько символов поместится на экран и в буфер (3840 / 128 = 30 символов на чанк)
+    const uint8_t maxCharsInChunk = DMA_PIXELS_CHUNK / (_font.CHAR_WIDTH * _font.CHAR_HEIGHT);
     const char* ptr = str;
-    
-    while (*ptr) {
-        if (current_x + _font.CHAR_WIDTH > ST7789_WIDTH) break;
-        
-        uint8_t bytes_consumed;
-        const uint8_t* font_data = Font8x16_GetCharUTF8(ptr, &bytes_consumed);
-        
-        // Рисуем символ
+    uint16_t current_x = x;
+
+    while (*ptr && (current_x + _font.CHAR_WIDTH <= ST7789_WIDTH)) {
+        const uint8_t* glyphs[32];
+        uint8_t charCount = 0;
+
+        while (*ptr && charCount < maxCharsInChunk && (current_x + (charCount + 1) * _font.CHAR_WIDTH <= ST7789_WIDTH)) {
+            uint8_t bytes_consumed = 1;
+            glyphs[charCount++] = Font8x16_GetCharUTF8(ptr, &bytes_consumed);
+            ptr += bytes_consumed;
+        }
+
+        if (charCount == 0) break;
+
+        uint16_t totalWidth = charCount * _font.CHAR_WIDTH;
+        uint32_t idx = 0;
+
+        // Заполняем буфер построчно для всей подстроки сразу
         for (uint8_t row = 0; row < _font.CHAR_HEIGHT; row++) {
-            uint8_t line = font_data[row];
-            for (uint8_t col = 0; col < _font.CHAR_WIDTH; col++) {
-                if (line & (0x80 >> col)) {
-                    DrawPixel(current_x + col, y + row, color);
-                } else if (bg_color != _colors.BLACK) {
-                    DrawPixel(current_x + col, y + row, bg_color);
+            for (uint8_t c = 0; c < charCount; c++) {
+                uint8_t line = glyphs[c][row];
+                for (uint8_t col = 0; col < _font.CHAR_WIDTH; col++) {
+                    dmaTxPixels[idx++] = (line & (0x80 >> col)) ? fgSwapped : bgSwapped;
                 }
             }
         }
-        
-        current_x += _font.CHAR_WIDTH;
-        ptr += bytes_consumed;
+
+        HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+        SetWindow(current_x, y, current_x + totalWidth - 1, y + _font.CHAR_HEIGHT - 1);
+        WriteData(reinterpret_cast<uint8_t*>(dmaTxPixels), idx * 2);
+        HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
+
+        current_x += totalWidth;
     }
-    return;
 }
 
 // cyrillic
@@ -265,12 +286,10 @@ void ST7789vLcdDriver::LcdReset() {
 }
 
 void ST7789vLcdDriver::WriteCommand(uint8_t cmd) {
-	HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
-	HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_RESET); // DC = 0 для команды
-    HAL_SPI_Transmit_DMA(&hspi1, &cmd, 1);
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
-    //TransmitCommandOrData(cmd, TxDataType::Command, 1);
-	return;
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi1, &cmd, 1, 10);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
 }
 
 void ST7789vLcdDriver::WriteData(uint8_t* buff, size_t buff_size) {
@@ -293,22 +312,18 @@ void ST7789vLcdDriver::WriteData(uint8_t* buff, size_t buff_size) {
 }
 
 void ST7789vLcdDriver::WriteData8(uint8_t data) {
-	HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
-	HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
-    HAL_SPI_Transmit_DMA(&hspi1, &data, 1);
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
-    //TransmitCommandOrData(data, TxDataType::Data, 1);
-	return;
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);
+    HAL_SPI_Transmit(&hspi1, &data, 1, 10);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
 }
 
 void ST7789vLcdDriver::WriteData16(uint16_t data) {
-    uint8_t buffer[2] = {static_cast<uint8_t>((data >> 8) & 0xFF), 
-                         static_cast<uint8_t>(data & 0xFF)};
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET); // CS = 0
-    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);   // DC = 1 для данных
-    HAL_SPI_Transmit_DMA(&hspi1, buffer, 2);
-    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);   // CS = 1
-    //TransmitCommandOrData(data, TxDataType::Data, 2);
+    uint8_t buffer[2] = { static_cast<uint8_t>(data >> 8), static_cast<uint8_t>(data & 0xFF) };
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(ST7789_PORT, ST7789_DC_PIN, GPIO_PIN_SET);
+    HAL_SPI_Transmit(&hspi1, buffer, 2, 10);
+    HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET);
 }
 
 void ST7789vLcdDriver::TransmitCommandOrData(uint8_t data, TxDataType dataType, uint16_t size) {
