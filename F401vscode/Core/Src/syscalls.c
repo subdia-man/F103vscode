@@ -29,7 +29,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include <sys/times.h>
-
+#include <sys/types.h>
 
 /* Variables */
 extern int __io_putchar(int ch) __attribute__((weak));
@@ -41,6 +41,14 @@ char **environ = __env;
 
 
 /* Functions */
+
+int _getentropy(void *buffer, size_t length) {
+    (void)buffer;
+    (void)length;
+    errno = ENOSYS;
+    return -1;
+}
+
 void initialise_monitor_handles()
 {
 }
