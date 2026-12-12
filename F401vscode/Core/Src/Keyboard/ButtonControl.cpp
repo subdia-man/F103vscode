@@ -70,34 +70,27 @@ Button ButtonControl::GetKeyPressed() {
 }
 
 Button ButtonControl::Filter() {
+    Button currentRaw = GetKeyPressed();
 
-	switch(GetKeyPressed()) {
-		case Button::Two:
-		_lastPressed = Button::ArrowUp;
-		break;
-		case Button::Eight:
-		_lastPressed = Button::ArrowDown;
-		break;
-		case Button::Four:
-		_lastPressed = Button::ArrowLeft;
-		break;
-		case Button::Six:
-		_lastPressed = Button::ArrowRight;
-		break;
-		case Button::Five:
-		_lastPressed = Button::Enter;
-		break;
-		case Button::AsteriskButton:
-		_lastPressed = Button::Enter;
-		break;
-		case Button::SharpButton:
-		_lastPressed = Button::Escape;
-		break;
-		default:
-		_lastPressed = Button::NoOne;
-		break;
-	}
-	return _lastPressed;
+    // Срабатываем только в момент нажатия (переход NoOne -> нажатая кнопка)
+    if (currentRaw == NoOne || currentRaw == _prevRawButton) {
+        _prevRawButton = currentRaw;
+        _lastPressed = Button::NoOne;
+        return _lastPressed;
+    }
+    _prevRawButton = currentRaw;
+
+    switch (currentRaw) {
+        case Button::Two:            _lastPressed = Button::ArrowUp;    break;
+        case Button::Eight:          _lastPressed = Button::ArrowDown;  break;
+        case Button::Four:           _lastPressed = Button::ArrowLeft;  break;
+        case Button::Six:            _lastPressed = Button::ArrowRight; break;
+        case Button::Five:
+        case Button::AsteriskButton: _lastPressed = Button::Enter;      break;
+        case Button::SharpButton:    _lastPressed = Button::Escape;     break;
+        default:                     _lastPressed = Button::NoOne;      break;
+    }
+    return _lastPressed;
 }
 
 Button ButtonControl::GetLastPressed() {

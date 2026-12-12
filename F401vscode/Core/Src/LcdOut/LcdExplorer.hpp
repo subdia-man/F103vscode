@@ -3,6 +3,7 @@
 
 #include <string>
 #include "etl/map.h"
+#include "ButtonControl.hpp"
 #include "ButtonDrawerAnimator.hpp"
 #include "ST7789vLcdDriver.hpp"
 #include "LcdGraphics.h"
@@ -54,6 +55,9 @@ class LcdExplorer {
 	volatile bool _needStatusRedraw = false;
 	ModalButtonFocus _modalFocus = ModalButtonFocus::Cancel;
 	uint8_t _activeConnections = CONN_NONE;
+	uint8_t _selectedSlotIndex = 0;   // Индекс выбранного слота (0 .. count - 1)
+	uint8_t _scrollOffset = 0;        // Индекс первого видимого слота на экране
+	volatile Button _pendingKey = Button::NoOne;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -70,6 +74,10 @@ public:
 
 	void OnUsbConnectionChanged(bool isConnected);
 	void SetConnectionFlag(ConnectionFlags flag, bool connected);
+
+	void EnqueueKeyEvent(Button key) { _pendingKey = key; }
+	void HandleKeyEvent(Button key);
+	void RenderVisibleSlotCards();
 
 private:
 

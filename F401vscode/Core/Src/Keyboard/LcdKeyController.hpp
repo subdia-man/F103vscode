@@ -6,18 +6,16 @@
 #include "LcdExplorer.hpp"
 
 class LcdKeyController {
-
-	LcdOutStateMachine* _lcdOutStateMachine;
-	ButtonControl* _buttonControl;
-	ButtonDrawerAnimator* _buttonDrawerAnimator;
+    LcdOutStateMachine* _lcdOutStateMachine;
+    ButtonControl* _buttonControl;
+    LcdExplorer* _lcdExplorer;
 
 public:
-	LcdKeyController(LcdOutStateMachine& lcdOutStateMachine, ButtonControl& buttonControl, ButtonDrawerAnimator& buttonDrawerAnimator) : 
-					_lcdOutStateMachine(&lcdOutStateMachine), _buttonControl(&buttonControl), _buttonDrawerAnimator(&buttonDrawerAnimator) {}
-	~LcdKeyController() {}
-	
-	void Step();
+    LcdKeyController(LcdOutStateMachine& lcdOutStateMachine, ButtonControl& buttonControl, LcdExplorer& lcdExplorer)
+        : _lcdOutStateMachine(&lcdOutStateMachine), _buttonControl(&buttonControl), _lcdExplorer(&lcdExplorer) {}
+    ~LcdKeyController() {}
 
+    void Step();
 };
 
 #endif //_LCD_KEY_CONTROLLER_H
