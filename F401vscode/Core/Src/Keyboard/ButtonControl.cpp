@@ -65,19 +65,24 @@ Button ButtonControl::GetKeyPressed() {
 		button = Button::NoOne;
 		break;
 	}
-	ButtonControlDelay(50);
 	return button;
 }
 
 Button ButtonControl::Filter() {
     Button currentRaw = GetKeyPressed();
 
-    // Срабатываем только в момент нажатия (переход NoOne -> нажатая кнопка)
-    if (currentRaw == NoOne || currentRaw == _prevRawButton) {
+    // Если состояние изменилось — выдерживаем 15 мс антидребезга и перепроверяем
+    if (currentRaw != _prevRawButton) {
+        ButtonControlDelay(15);
+        currentRaw = GetKeyPressed();
+    }
+
+    if (currentRaw == Button::NoOne || currentRaw == _prevRawButton) {
         _prevRawButton = currentRaw;
         _lastPressed = Button::NoOne;
         return _lastPressed;
     }
+
     _prevRawButton = currentRaw;
 
     switch (currentRaw) {
