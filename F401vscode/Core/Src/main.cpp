@@ -32,6 +32,7 @@
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
 #include "MCP2515CAN.hpp"
 #include "OBDIICanInterfaceRespondent.hpp"
+#include "OBDIIProtocolArbiter.hpp"
 
 /* USER CODE END Includes */
 
@@ -79,6 +80,7 @@ ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _lcdExplorer);
 MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
+ObdIIProtocolArbiter _obdProtocolArbiter;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -518,6 +520,7 @@ void StartCdcProcessTask(void const * argument) {
 }
 
 void StartLcdProcessTask(void const * argument) {
+  _lcdExplorer.SetArbiter(_obdProtocolArbiter);
   for(;;) {
     _lcdExplorer.ProcessLcdState();
     osDelay(2);

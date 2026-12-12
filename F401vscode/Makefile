@@ -98,6 +98,7 @@ Core/Src/LcdOut/font8x16.cpp \
 Core/Src/LcdOut/ButtonDrawerAnimator.cpp \
 Core/Src/OBDII/MCP2515CAN.cpp\
 Core/Src/OBDII/OBDIICanInterfaceRespondent.cpp\
+Core/Src/OBDII/OBDIIProtocolArbiter.cpp\
 libs/alglib/src/diffequations.cpp \
 libs/alglib/src/alglibmisc.cpp \
 libs/alglib/src/ap.cpp \

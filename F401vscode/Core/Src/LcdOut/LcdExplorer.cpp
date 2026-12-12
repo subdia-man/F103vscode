@@ -127,11 +127,13 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 _selectedSlotIndex = (_selectedSlotIndex + 1 < count) ? (_selectedSlotIndex + 1) : 0;
                 RenderVisibleSlotCards();
             } else if (key == Button::Enter) {
-                // Анимация VIEW / LOAD и загрузка выбранного слота в активную эмуляцию
                 _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdViewButton);
-                uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
-                // Вызов твоего метода загрузки конфигурации по uid в OBD-II респондент:
-                // LoadConfigToEmulator(uid);
+    			uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
+    			if (_arbiter && _arbiter->LoadConfigFromStorage(_noFsStorage, uid)) {
+        		// Конфигурация загружена в эмулятор!
+        		// Опционально можно перерисовать карточки, чтобы отметить активный загруженный слот
+        		RenderVisibleSlotCards();
+    			}
             } else if (key == Button::Escape) {
                 // Анимация DELETE и открытие модалки подтверждения
                 _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdDeleteButton);
