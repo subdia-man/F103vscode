@@ -22,7 +22,10 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-
+extern void cdc_is_something_received_flag_set();
+extern void setRxBufferToQueue(uint8_t *Buf, uint32_t Len);
+extern uint8_t cdc_global_rx_buffer[68];
+extern uint32_t cdc_global_rx_length;
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/

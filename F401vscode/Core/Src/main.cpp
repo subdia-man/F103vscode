@@ -31,6 +31,7 @@
 #include "NoFsStorage.hpp"
 #include "CDCExchangeProtocol/CDCProtocolTransceiver.hpp"
 #include "MCP2515CAN.hpp"
+#include "KLineInterfaceRespondent.hpp"
 #include "OBDIICanInterfaceRespondent.hpp"
 #include "OBDIIProtocolArbiter.hpp"
 
@@ -56,6 +57,8 @@ SPI_HandleTypeDef hspi1;
 SPI_HandleTypeDef hspi2;
 SPI_HandleTypeDef hspi3;
 DMA_HandleTypeDef hdma_spi1_tx;
+UART_HandleTypeDef huart1;
+UART_HandleTypeDef huart2;
 
 osThreadId defaultTaskHandle;
 /* USER CODE BEGIN PV */
@@ -80,6 +83,7 @@ ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _lcdExplorer);
 MCP2515CAN _mcp2515Can;
 OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
+KLineInterfaceRespondent _kLineInterfaceRespondent;
 ObdIIProtocolArbiter _obdProtocolArbiter;
 /* USER CODE END PV */
 
@@ -90,6 +94,8 @@ static void MX_DMA_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_SPI2_Init(void);
 static void MX_SPI3_Init(void);
+static void MX_USART1_UART_Init(void);
+static void MX_USART2_UART_Init(void);
 void StartDefaultTask(void const * argument);
 
 /* USER CODE BEGIN PFP */
@@ -144,6 +150,8 @@ int main(void) {
   MX_SPI1_Init();
   MX_SPI2_Init();
   MX_SPI3_Init();
+  MX_USART1_UART_Init();
+  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
   _noFsStorage.Init();
   /* USER CODE END 2 */
@@ -365,7 +373,67 @@ static void MX_SPI3_Init(void) {
 
 }
 
+/**
+  * @brief USART1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART1_UART_Init(void)
+{
 
+  /* USER CODE BEGIN USART1_Init 0 */
+
+  /* USER CODE END USART1_Init 0 */
+
+  /* USER CODE BEGIN USART1_Init 1 */
+
+  /* USER CODE END USART1_Init 1 */
+  huart1.Instance = USART1;
+  huart1.Init.BaudRate = 9600;
+  huart1.Init.WordLength = UART_WORDLENGTH_8B;
+  huart1.Init.StopBits = UART_STOPBITS_1;
+  huart1.Init.Parity = UART_PARITY_NONE;
+  huart1.Init.Mode = UART_MODE_TX_RX;
+  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART1_Init 2 */
+
+  /* USER CODE END USART1_Init 2 */
+
+}
+
+/**
+  * @brief USART2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART2_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART2_Init 0 */
+
+  /* USER CODE END USART2_Init 0 */
+
+  /* USER CODE BEGIN USART2_Init 1 */
+
+  /* USER CODE END USART2_Init 1 */
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 10400;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_NONE;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
 /**
   * Enable DMA controller clock
   */
@@ -466,7 +534,15 @@ static void MX_GPIO_Init(void) {
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
+  /* Configure PA6 as EXTI6 (Rising & Falling edge) for K-Line wakeup pulse */
+  GPIO_InitStruct.Pin = GPIO_PIN_6;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
+  /* Enable EXTI9_5 interrupt (priority 5 is safe for FreeRTOS) */
+  HAL_NVIC_SetPriority(EXTI9_5_IRQn, 5, 0);
+  HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
@@ -609,6 +685,20 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
   /* USER CODE END Callback 1 */
 }
 
+extern KLineInterfaceRespondent _kLineInterfaceRespondent;
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
+    if (huart->Instance == USART2) {
+        _kLineInterfaceRespondent.OnUartRxCompleteFromIsr();
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
+    if (huart->Instance == USART2) {
+        _kLineInterfaceRespondent.OnUartErrorFromIsr();
+    }
+}
+
 /* USER CODE BEGIN DMA IRQ */
 /**
   * @brief This function handles DMA2 stream3 global interrupt.
@@ -629,6 +719,9 @@ extern "C" {
 extern "C" void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     if (GPIO_Pin == GPIO_PIN_13) {
         _mcp2515Can.NotifyFromISR();
+    } else if (GPIO_Pin == GPIO_PIN_6) { // Пин PA6, запараллеленный с PA3 (USART2_RX)
+        bool isHigh = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_SET);
+        _kLineInterfaceRespondent.OnRxPinEdgeFromIsr(isHigh);
     }
 }
 

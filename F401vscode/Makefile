@@ -81,7 +81,6 @@ Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c \
 Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c \
 Core/Src/sysmem.c \
 Core/Src/syscalls.c \
-Core/Src/main.c \
 Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c
 
 # CPP sources
@@ -100,6 +99,7 @@ Core/Src/LcdOut/font8x16.cpp \
 Core/Src/LcdOut/ButtonDrawerAnimator.cpp \
 Core/Src/OBDII/MCP2515CAN.cpp\
 Core/Src/OBDII/OBDIICanInterfaceRespondent.cpp\
+Core/Src/OBDII/KLineInterfaceRespondent.cpp\
 Core/Src/OBDII/OBDIIProtocolArbiter.cpp\
 libs/alglib/src/diffequations.cpp \
 libs/alglib/src/alglibmisc.cpp \
