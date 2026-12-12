@@ -60,6 +60,9 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
 		case LcdOutState::FileDeleteModalView:
 			DrawFileDeleteModalView();
 		break;
+		case LcdOutState::SlotDetailsView:
+    		DrawScreenSlotDetails();
+    	break;
 		case LcdOutState::MenuView:
 		break;
 		case LcdOutState::PassOut:
@@ -131,16 +134,30 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 RenderVisibleSlotCards();
             } else if (key == Button::Enter) {
                 _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdViewButton);
-    			uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
-    			if (_arbiter && _arbiter->LoadConfigFromStorage(_noFsStorage, uid)) {
-        		// Конфигурация загружена в эмулятор!
-        		// Опционально можно перерисовать карточки, чтобы отметить активный загруженный слот
-        		RenderVisibleSlotCards();
-    			}
+                uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
+                if (_arbiter && _arbiter->LoadConfigFromStorage(_noFsStorage, uid)) {
+                    _selectedPidIndex = 0;
+                    _pidScrollOffset = 0;
+                    _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+                }
             } else if (key == Button::Escape) {
-                // Анимация DELETE и открытие модалки подтверждения
                 _ButtonDrawerAnimator.AnimateButton(_ButtonDrawerAnimator.GetLcdButtons().lcdDeleteButton);
                 _lcdStateMachine->SetState(LcdOutState::FileDeleteModalView);
+            }
+        } break;
+
+        case LcdOutState::SlotDetailsView: {
+            uint8_t pidCount = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
+            if (key == Button::ArrowUp && pidCount > 0) {
+                _selectedPidIndex = (_selectedPidIndex > 0) ? (_selectedPidIndex - 1) : (pidCount - 1);
+                RenderVisiblePidCards();
+            } else if (key == Button::ArrowDown && pidCount > 0) {
+                _selectedPidIndex = (_selectedPidIndex + 1 < pidCount) ? (_selectedPidIndex + 1) : 0;
+                RenderVisiblePidCards();
+            } else if (key == Button::Enter || key == Button::Escape) {
+                lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO SLOTS" };
+                _ButtonDrawerAnimator.AnimateButton(backBtn);
+                _lcdStateMachine->SetState(LcdOutState::FilesView);
             }
         } break;
 
@@ -170,6 +187,7 @@ void LcdExplorer::HandleKeyEvent(Button key) {
             break;
     }
 }
+
 
 void LcdExplorer::DrawFileDeleteModalView() {
 	_modalFocus = ModalButtonFocus::Cancel;
@@ -355,6 +373,178 @@ void LcdExplorer::DrawFileViewTable() {
 	_lcdGraphics.WriteString(headerBuf, UI_COLOR_ACCENT_CYAN);
 
 	_lcdGraphics.SetBackgroundColor(prevBg);
+}
+
+void LcdExplorer::DrawScreenSlotDetails() {
+    // 1. Шапка 28px с названием выбранного авто и бейджем [ACTIVE]
+    _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
+
+    uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
+    _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
+
+    char titleBuf[32];
+    std::string carTitle = GetCarNameAndModel(_selectedSlotIndex);
+    if (carTitle.length() > 18) carTitle.resize(18);
+    snprintf(titleBuf, sizeof(titleBuf), "[%02u] %s", _selectedSlotIndex + 1, carTitle.c_str());
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString(titleBuf, UI_COLOR_ACCENT_CYAN);
+
+    uint8_t pidCount = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
+    char countBuf[16];
+    snprintf(countBuf, sizeof(countBuf), "%u PIDs", pidCount);
+    _lcdGraphics.SetCursor(ST7789_WIDTH - 64, 6);
+    _lcdGraphics.WriteString(countBuf, UI_COLOR_ACCENT_GREEN);
+
+    _lcdGraphics.SetBackgroundColor(prevBg);
+
+    // 2. Список карточек PID
+    RenderVisiblePidCards();
+
+    // 3. Подвал с кнопкой возврата
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+    lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO SLOTS" };
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+}
+
+void LcdExplorer::RenderVisiblePidCards() {
+    _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
+
+    uint8_t count = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
+    if (count == 0) {
+        _lcdGraphics.SetTextPosition(Sixth, 11);
+        _lcdGraphics.WriteString((char*)"No PIDs in config", UI_COLOR_TEXT_MUTED);
+        return;
+    }
+
+    if (_selectedPidIndex >= count) _selectedPidIndex = count - 1;
+    if (_selectedPidIndex < _pidScrollOffset) {
+        _pidScrollOffset = _selectedPidIndex;
+    } else if (_selectedPidIndex >= _pidScrollOffset + 5) {
+        _pidScrollOffset = _selectedPidIndex - 4;
+    }
+
+    uint8_t visibleCount = ((count - _pidScrollOffset) > 5) ? 5 : (count - _pidScrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realIdx = _pidScrollOffset + i;
+        const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(realIdx);
+        if (!entry) continue;
+
+        const char* pidName = "Custom PID";
+        char valBuf[20];
+        FormatPidHumanReadable(entry->pid, entry->value, entry->dataLen, pidName, valBuf, sizeof(valBuf));
+
+        _ButtonDrawerAnimator.DrawPidDetailCard(
+            i,
+            entry->pid,
+            pidName,
+            valBuf,
+            (realIdx == _selectedPidIndex)
+        );
+    }
+}
+
+void LcdExplorer::FormatPidHumanReadable(uint8_t pid, uint32_t rawVal, uint8_t len, const char*& outName, char* outValBuf, size_t bufSize) {
+    uint8_t  A = (len == 1) ? (rawVal & 0xFF) : ((rawVal >> 8) & 0xFF);
+    uint8_t  B = (rawVal & 0xFF);
+    uint16_t AB = static_cast<uint16_t>(rawVal & 0xFFFF);
+
+    switch (pid) {
+        case 0x03:
+            outName = "Fuel System";
+            snprintf(outValBuf, bufSize, "St:%u/%u", A, B);
+            break;
+        case 0x04:
+            outName = "Engine Load";
+            snprintf(outValBuf, bufSize, "%u %%", (A * 100) / 255);
+            break;
+        case 0x05:
+            outName = "Coolant Temp";
+            snprintf(outValBuf, bufSize, "%d C", static_cast<int>(A) - 40);
+            break;
+        case 0x06:
+            outName = "STFT Bank 1";
+            snprintf(outValBuf, bufSize, "%+d %%", ((static_cast<int>(A) - 128) * 100) / 128);
+            break;
+        case 0x07:
+            outName = "LTFT Bank 1";
+            snprintf(outValBuf, bufSize, "%+d %%", ((static_cast<int>(A) - 128) * 100) / 128);
+            break;
+        case 0x0A:
+            outName = "Fuel Pressure";
+            snprintf(outValBuf, bufSize, "%u kPa", A * 3);
+            break;
+        case 0x0B:
+            outName = "Intake MAP";
+            snprintf(outValBuf, bufSize, "%u kPa", A);
+            break;
+        case 0x0C:
+            outName = "Engine RPM";
+            snprintf(outValBuf, bufSize, "%u rpm", AB / 4);
+            break;
+        case 0x0D:
+            outName = "Vehicle Speed";
+            snprintf(outValBuf, bufSize, "%u km/h", A);
+            break;
+        case 0x0E:
+            outName = "Timing Adv";
+            snprintf(outValBuf, bufSize, "%+d deg", (static_cast<int>(A) / 2) - 64);
+            break;
+        case 0x0F:
+            outName = "Intake Temp";
+            snprintf(outValBuf, bufSize, "%d C", static_cast<int>(A) - 40);
+            break;
+        case 0x10:
+            outName = "MAF Air Flow";
+            snprintf(outValBuf, bufSize, "%u.%02u g/s", AB / 100, AB % 100);
+            break;
+        case 0x11:
+            outName = "Throttle Pos";
+            snprintf(outValBuf, bufSize, "%u %%", (A * 100) / 255);
+            break;
+        case 0x1C:
+            outName = "OBD Standard";
+            snprintf(outValBuf, bufSize, "Type %u", A);
+            break;
+        case 0x1E:
+            outName = "Aux Input";
+            snprintf(outValBuf, bufSize, "%s", (A & 0x01) ? "PTO ON" : "OFF");
+            break;
+        case 0x1F:
+            outName = "Run Time";
+            snprintf(outValBuf, bufSize, "%u s", AB);
+            break;
+        case 0x21:
+            outName = "Dist w/ MIL";
+            snprintf(outValBuf, bufSize, "%u km", AB);
+            break;
+        case 0x2F:
+            outName = "Fuel Level";
+            snprintf(outValBuf, bufSize, "%u %%", (A * 100) / 255);
+            break;
+        case 0x33:
+            outName = "Baro Press";
+            snprintf(outValBuf, bufSize, "%u kPa", A);
+            break;
+        case 0x42:
+            outName = "ECU Voltage";
+            snprintf(outValBuf, bufSize, "%u.%02u V", AB / 1000, (AB % 1000) / 10);
+            break;
+        case 0x46:
+            outName = "Ambient Temp";
+            snprintf(outValBuf, bufSize, "%d C", static_cast<int>(A) - 40);
+            break;
+        case 0x5C:
+            outName = "Oil Temp";
+            snprintf(outValBuf, bufSize, "%d C", static_cast<int>(A) - 40);
+            break;
+        default:
+            outName = "OBD PID";
+            snprintf(outValBuf, bufSize, "0x%lX", (unsigned long)rawVal);
+            break;
+    }
 }
 
 void LcdExplorer::DrawLoading(uint16_t percents) {

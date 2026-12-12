@@ -60,6 +60,8 @@ class LcdExplorer {
 	uint8_t _selectedSlotIndex = 0;   // Индекс выбранного слота (0 .. count - 1)
 	uint8_t _scrollOffset = 0;        // Индекс первого видимого слота на экране
 	volatile Button _pendingKey = Button::NoOne;
+	uint8_t _selectedPidIndex = 0;
+	uint8_t _pidScrollOffset = 0;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -101,6 +103,12 @@ private:
 
 	void DrawLoading(uint16_t percents);
 	void DrawLoadingLine(uint16_t startx, uint16_t endx, uint8_t y);
+
+	void DrawScreenSlotDetails();
+	void RenderVisiblePidCards();
+	void FormatPidHumanReadable(uint8_t pid, uint32_t rawVal, uint8_t len, 
+		const char*& outName, char* outValBuf, size_t bufSize);
+
 
 };
 

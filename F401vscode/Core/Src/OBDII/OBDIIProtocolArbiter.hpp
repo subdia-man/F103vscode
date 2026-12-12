@@ -28,6 +28,12 @@ public:
     uint8_t  GetActiveMakeCode() const { return _activeMakeCode; }
     const char* GetActiveModel() const { return _activeModel; }
 
+    uint8_t GetActiveEntriesCount() const { return _entriesCount; }
+    const ArbiterPidEntry* GetActiveEntryByIndex(uint8_t idx) const {
+        return (idx < _entriesCount) ? &_entries[idx] : nullptr;
+    }
+
+
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
     uint8_t  _entriesCount = 0;
