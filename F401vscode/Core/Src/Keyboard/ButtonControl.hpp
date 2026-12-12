@@ -23,7 +23,7 @@
 
 #define PIN_SET 	GPIO_PIN_SET 
 #define PIN_RESET 	GPIO_PIN_RESET
-#define KEYPRESS_DELAY	50
+#define KEYPRESS_DELAY	1
 
 enum Button {
 	NoOne,
