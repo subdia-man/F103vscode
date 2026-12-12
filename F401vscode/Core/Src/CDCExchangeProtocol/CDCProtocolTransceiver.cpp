@@ -306,14 +306,14 @@ void CDCProtocolTransceiver::ParseBuffer() {
 }
 
 bool CDCProtocolTransceiver::OnFlashPrepareWrite(uint16_t fileSize, uint16_t totalPackets) {
-	uint32_t uid = _fileUidGenerator.GetNewUid();
-	while(!_noFsStorage.IsUniqueUid(uid)) {
-		uid = _fileUidGenerator.GetNewUid();
-	}
-	if (_noFsStorage.StartNewCfgRecord(_fileUidGenerator.GetNewUid(), fileSize) != 0) {
-		return false;
-	}
-	return true; 
+    uint32_t uid = _fileUidGenerator.GetNewUid();
+    while (uid == 0 || !_noFsStorage.IsUniqueUid(uid)) {
+        uid = _fileUidGenerator.GetNewUid();
+    }
+    if (_noFsStorage.StartNewCfgRecord(uid, fileSize) != 0) {
+        return false;
+    }
+    return true; 
 }
 
 bool CDCProtocolTransceiver::OnFlashWriteChunk(uint16_t packetIndex, const uint8_t* data, uint8_t len) {
