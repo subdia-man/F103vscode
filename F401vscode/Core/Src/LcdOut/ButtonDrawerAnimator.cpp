@@ -87,6 +87,46 @@ void ButtonDrawerAnimator::DrawSlotCard(uint8_t cardIndex, uint8_t slotNum, cons
 	_lcdGraphics->SetBackgroundColor(prevBg);
 }
 
+void ButtonDrawerAnimator::DrawPidDetailCard(uint8_t cardIndex, uint8_t pid, const char* name, const char* formattedValue, bool isSelected) {
+	const uint8_t  startY = 34 + (cardIndex * 31);
+	const uint8_t  height = 27;
+	const uint16_t startX = 8;
+	const uint16_t width  = ST7789_WIDTH - 16; // 304px
+
+	uint16_t cardBg      = isSelected ? UI_COLOR_BG_BADGE : UI_COLOR_BG_CARD;
+	uint16_t borderColor = isSelected ? UI_COLOR_ACCENT_CYAN : UI_COLOR_BORDER;
+	uint16_t nameColor   = isSelected ? UI_COLOR_TEXT_MAIN : UI_COLOR_TEXT_MUTED;
+
+	_lcdGraphics->FillRoundRect(startX, startY, width, height, 5, cardBg);
+	_lcdGraphics->DrawRoundRect(startX, startY, width, height, 5, borderColor);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	_lcdGraphics->SetBackgroundColor(cardBg);
+
+	uint8_t textY = startY + ((height - _lcdGraphics->GetCurrentFontHeight()) / 2);
+
+	// 1. HEX-код PID: [05]
+	char hexBuf[8];
+	snprintf(hexBuf, sizeof(hexBuf), "[%02X]", pid);
+	_lcdGraphics->SetCursor(startX + 8, textY);
+	_lcdGraphics->WriteString(hexBuf, UI_COLOR_ACCENT_CYAN);
+
+	// 2. Короткое название параметра (до 18 символов = 144px)
+	char shortName[20];
+	snprintf(shortName, sizeof(shortName), "%.18s", name);
+	_lcdGraphics->SetCursor(startX + 46, textY);
+	_lcdGraphics->WriteString(shortName, nameColor);
+
+	// 3. Расшифрованное физическое значение справа (прижато к правому краю карточки)
+	uint16_t valLen = strlen(formattedValue);
+	uint16_t valPx  = valLen * _lcdGraphics->GetCurrentFontWidth();
+	uint16_t valX   = (startX + width - 8 > valPx) ? (startX + width - 8 - valPx) : (startX + 194);
+	_lcdGraphics->SetCursor(valX, textY);
+	_lcdGraphics->WriteString((char*)formattedValue, UI_COLOR_ACCENT_GREEN);
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+}
+
 void ButtonDrawerAnimator::DrawButton(lcdButton button, uint16_t bgColor) {
 	uint16_t w = button.finishx - button.startx + 1;
 	uint8_t h = button.finishy - button.starty + 1;
