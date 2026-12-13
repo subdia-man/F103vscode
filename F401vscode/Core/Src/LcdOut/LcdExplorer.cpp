@@ -706,7 +706,7 @@ void LcdExplorer::DrawScreenPidEditModal() {
     GetPidEditMeta(entry->pid, entry->value, entry->dataLen, pidName, unitStr, curPhys, minVal, maxVal, allowNeg);
 
     char rangeHint[40];
-    snprintf(rangeHint, sizeof(rangeHint), "Range: %ld .. %ld %s", (long)minVal, (long)maxVal, unitStr);
+    snprintf(rangeHint, sizeof(rangeHint), "Range: %ld..%ld %s", (long)minVal, (long)maxVal, unitStr);
 
     char displayBuf[16];
     if (_pidEditNegative) {
@@ -715,7 +715,19 @@ void LcdExplorer::DrawScreenPidEditModal() {
         snprintf(displayBuf, sizeof(displayBuf), "%s", (_pidEditLen > 0) ? _pidEditBuffer : "0");
     }
 
-    _ButtonDrawerAnimator.DrawPidEditModal(entry->pid, pidName, rangeHint, displayBuf, unitStr);
+    // Вычисляем предварительный сырой код SAE J1979 прямо во время набора цифр с клавиатуры
+    int32_t typedVal = static_cast<int32_t>(strtol(_pidEditBuffer, nullptr, 10));
+    if (_pidEditNegative) typedVal = -typedVal;
+    if (typedVal < minVal) typedVal = minVal;
+    if (typedVal > maxVal) typedVal = maxVal;
+    uint32_t previewRaw = ConvertPhysicalToRaw(entry->pid, typedVal, entry->dataLen);
+    char rawPreview[32];
+    if (entry->dataLen == 1) {
+        snprintf(rawPreview, sizeof(rawPreview), "Raw: %lu [0x%02lX]", (unsigned long)previewRaw, (unsigned long)(previewRaw & 0xFF));
+    } else {
+        snprintf(rawPreview, sizeof(rawPreview), "Raw: %lu [0x%04lX]", (unsigned long)previewRaw, (unsigned long)(previewRaw & 0xFFFF));
+    }
+    _ButtonDrawerAnimator.DrawPidEditModal(entry->pid, pidName, rangeHint, displayBuf, unitStr, rawPreview);
 }
 
 void LcdExplorer::UpdateVisibleDynamicPidValues() {
@@ -806,45 +818,90 @@ void LcdExplorer::GetPidEditMeta(uint8_t pid, uint32_t rawVal, uint8_t len, cons
 
     outAllowNegative = false;
     switch (pid) {
-        case 0x04: outName = "Engine Load";   outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
-        case 0x05: outName = "Coolant Temp";  outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
-        case 0x06: outName = "STFT Bank 1";   outUnit = "%";    outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
-        case 0x07: outName = "LTFT Bank 1";   outUnit = "%";    outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
-        case 0x0A: outName = "Fuel Pressure"; outUnit = "kPa";  outCurPhys = A * 3;           outMin = 0;   outMax = 765;   break;
-        case 0x0B: outName = "Intake MAP";    outUnit = "kPa";  outCurPhys = A;               outMin = 0;   outMax = 255;   break;
-        case 0x0C: outName = "Engine RPM";    outUnit = "rpm";  outCurPhys = AB / 4;          outMin = 0;   outMax = 16383; break;
-        case 0x0D: outName = "Vehicle Speed"; outUnit = "km/h"; outCurPhys = A;               outMin = 0;   outMax = 255;   break;
-        case 0x0E: outName = "Timing Adv";    outUnit = "deg";  outCurPhys = ((int32_t)A / 2) - 64; outMin = -64; outMax = 63; outAllowNegative = true; break;
-        case 0x0F: outName = "Intake Temp";   outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
-        case 0x10: outName = "MAF Air Flow";  outUnit = "g/s";  outCurPhys = AB / 100;        outMin = 0;   outMax = 655;   break;
-        case 0x11: outName = "Throttle Pos";  outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
-        case 0x1F: outName = "Run Time";      outUnit = "s";    outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
-        case 0x21: outName = "Dist w/ MIL";   outUnit = "km";   outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
-        case 0x2F: outName = "Fuel Level";    outUnit = "%";    outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
-        case 0x33: outName = "Baro Press";    outUnit = "kPa";  outCurPhys = A;               outMin = 0;   outMax = 255;   break;
-        case 0x42: outName = "ECU Voltage";   outUnit = "mV";   outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
-        case 0x46: outName = "Ambient Temp";  outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
-        case 0x5C: outName = "Oil Temp";      outUnit = "C";    outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
-        default:   outName = "Raw Value";     outUnit = "dec";  outCurPhys = (int32_t)rawVal; outMin = 0;   outMax = (len == 1) ? 255 : 65535; break;
+        case 0x04: outName = "Engine Load";   outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x05: outName = "Coolant Temp";  outUnit = "C";      outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x06: outName = "STFT Bank 1";   outUnit = "%";      outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x07: outName = "LTFT Bank 1";   outUnit = "%";      outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x08: outName = "STFT Bank 2";   outUnit = "%";      outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x09: outName = "LTFT Bank 2";   outUnit = "%";      outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x0A: outName = "Fuel Pressure"; outUnit = "kPa";    outCurPhys = A * 3;           outMin = 0;   outMax = 765;   break;
+        case 0x0B: outName = "Intake MAP";    outUnit = "kPa";    outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x0C: outName = "Engine RPM";    outUnit = "rpm";    outCurPhys = AB / 4;          outMin = 0;   outMax = 16383; break;
+        case 0x0D: outName = "Vehicle Speed"; outUnit = "km/h";   outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x0E: outName = "Timing Adv";    outUnit = "deg";    outCurPhys = ((int32_t)A / 2) - 64; outMin = -64; outMax = 63; outAllowNegative = true; break;
+        case 0x0F: outName = "Intake Temp";   outUnit = "C";      outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x10: outName = "MAF Air Flow";  outUnit = "x0.1g/s";outCurPhys = AB / 10;         outMin = 0;   outMax = 6553;  break;
+        case 0x11: outName = "Throttle Pos";  outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x1C: outName = "OBD Standard";  outUnit = "code";   outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x1E: outName = "Aux PTO (0/1)"; outUnit = "flag";   outCurPhys = A & 0x01;        outMin = 0;   outMax = 1;     break;
+        case 0x1F: outName = "Run Time";      outUnit = "s";      outCurPhys = (len == 1) ? A : AB; outMin = 0; outMax = (len == 1) ? 255 : 65535; break;
+        case 0x21: outName = "Dist w/ MIL";   outUnit = "km";     outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x22: outName = "Rail Press Rel";outUnit = "kPa";    outCurPhys = (AB * 79) / 1000;outMin = 0;   outMax = 5177;  break;
+        case 0x23: outName = "Rail Press GDI";outUnit = "kPa";    outCurPhys = AB * 10;         outMin = 0;   outMax = 655350;break;
+        case 0x2C: outName = "Commanded EGR"; outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x2D: outName = "EGR Error";     outUnit = "%";      outCurPhys = (((int32_t)A - 128) * 100) / 128; outMin = -100; outMax = 99; outAllowNegative = true; break;
+        case 0x2E: outName = "Evap Purge";    outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x2F: outName = "Fuel Level";    outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x30: outName = "Warm-ups";      outUnit = "cnt";    outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x31: outName = "Dist Clr DTC";  outUnit = "km";     outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x33: outName = "Baro Press";    outUnit = "kPa";    outCurPhys = A;               outMin = 0;   outMax = 255;   break;
+        case 0x3C: outName = "Catalyst Temp"; outUnit = "C";      outCurPhys = ((int32_t)AB / 10) - 40; outMin = -40; outMax = 6513; outAllowNegative = true; break;
+        case 0x42: outName = "ECU Voltage";   outUnit = "x0.1V";  outCurPhys = AB / 100;        outMin = 0;   outMax = 655;   break;
+        case 0x43: outName = "Abs Load";      outUnit = "%";      outCurPhys = (AB * 100) / 255;outMin = 0;   outMax = 25700; break;
+        case 0x45: outName = "Rel Throttle";  outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x46: outName = "Ambient Temp";  outUnit = "C";      outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x47: outName = "Abs Throttle B";outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x49: outName = "Pedal Pos D";   outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x4A: outName = "Pedal Pos E";   outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x4C: outName = "Throttle Act";  outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x4D: outName = "Time w/ MIL";   outUnit = "min";    outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x4E: outName = "Time Clr DTC";  outUnit = "min";    outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        case 0x51: outName = "Fuel Type";     outUnit = "code";   outCurPhys = A;               outMin = 0;   outMax = 23;    break;
+        case 0x52: outName = "Ethanol Fuel";  outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x59: outName = "Rail Press Abs";outUnit = "kPa";    outCurPhys = AB * 10;         outMin = 0;   outMax = 655350;break;
+        case 0x5A: outName = "Rel Pedal Pos"; outUnit = "%";      outCurPhys = (A * 100) / 255; outMin = 0;   outMax = 100;   break;
+        case 0x5C: outName = "Oil Temp";      outUnit = "C";      outCurPhys = (int32_t)A - 40; outMin = -40; outMax = 215;   outAllowNegative = true; break;
+        case 0x5E: outName = "Fuel Rate";     outUnit = "L/h";    outCurPhys = AB / 20;         outMin = 0;   outMax = 3276;  break;
+        case 0x61: outName = "Demand Torque"; outUnit = "%";      outCurPhys = (int32_t)A - 125;outMin = -125;outMax = 130;   outAllowNegative = true; break;
+        case 0x62: outName = "Actual Torque"; outUnit = "%";      outCurPhys = (int32_t)A - 125;outMin = -125;outMax = 130;   outAllowNegative = true; break;
+        case 0x63: outName = "Ref Torque";    outUnit = "Nm";     outCurPhys = AB;              outMin = 0;   outMax = 65535; break;
+        default:   outName = "PID Value";     outUnit = "raw";    outCurPhys = (int32_t)rawVal; outMin = 0;   outMax = (len == 1) ? 255 : 65535; break;
     }
 }
 
 uint32_t LcdExplorer::ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t len) {
+    (void)len;
     switch (pid) {
-        case 0x04:
-        case 0x11:
-        case 0x2F: return static_cast<uint32_t>((physVal * 255 + 50) / 100);
-        case 0x05:
-        case 0x0F:
-        case 0x46:
-        case 0x5C: return static_cast<uint32_t>(physVal + 40);
-        case 0x06:
-        case 0x07: return static_cast<uint32_t>(((physVal * 128) / 100) + 128);
-        case 0x0A: return static_cast<uint32_t>(physVal / 3);
-        case 0x0C: return static_cast<uint32_t>(physVal * 4);
-        case 0x0E: return static_cast<uint32_t>((physVal + 64) * 2);
-        case 0x10: return static_cast<uint32_t>(physVal * 100);
-        default:   return static_cast<uint32_t>(physVal);
+        case 0x04: case 0x11: case 0x2C: case 0x2E: case 0x2F:
+        case 0x43: case 0x45: case 0x47: case 0x49: case 0x4A:
+        case 0x4C: case 0x52: case 0x5A:
+            return static_cast<uint32_t>((physVal * 255 + 50) / 100);
+        case 0x05: case 0x0F: case 0x46: case 0x5C:
+            return static_cast<uint32_t>(physVal + 40);
+        case 0x06: case 0x07: case 0x08: case 0x09: case 0x2D:
+            return static_cast<uint32_t>(((physVal * 128) / 100) + 128);
+        case 0x0A:
+            return static_cast<uint32_t>(physVal / 3);
+        case 0x0C:
+            return static_cast<uint32_t>(physVal * 4);
+        case 0x0E:
+            return static_cast<uint32_t>((physVal + 64) * 2);
+        case 0x10:
+            return static_cast<uint32_t>(physVal * 10);  // x0.1 g/s -> raw (100 * g/s)
+        case 0x22:
+            return static_cast<uint32_t>((physVal * 1000) / 79);
+        case 0x23: case 0x59:
+            return static_cast<uint32_t>(physVal / 10);
+        case 0x3C:
+            return static_cast<uint32_t>((physVal + 40) * 10);
+        case 0x42:
+            return static_cast<uint32_t>(physVal * 100); // x0.1 V -> raw mV
+        case 0x5E:
+            return static_cast<uint32_t>(physVal * 20);
+        case 0x61: case 0x62:
+            return static_cast<uint32_t>(physVal + 125);
+        default:
+            return static_cast<uint32_t>(physVal);
     }
 }
 

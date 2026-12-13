@@ -149,7 +149,8 @@ public:
 	void DrawPidDetailCard(uint8_t cardIndex, uint8_t pid, const char* name, const char* formattedValue, 
 							bool isSelected);
 	void DrawPidEditModal(uint8_t pid, const char* name, const char* rangeHint, const char* inputStr, 
-							const char* unitStr);
+							const char* unitStr, const char* rawPreviewStr);
+
 	void UpdatePidCardValueOnly(uint8_t cardIndex, const char* formattedValue, bool isSelected);
 
 	status GetStatus() {
