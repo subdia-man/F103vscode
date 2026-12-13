@@ -16,6 +16,7 @@ void ObdIIProtocolArbiter::ClearAllPids() {
     for (uint8_t i = 0; i < OBD_ARBITER_MAX_ACTIVE_PIDS; ++i) {
         _entries[i] = ArbiterPidEntry{};
     }
+    ClearAllDtcs();
     _entriesCount = 0;
 }
 
@@ -222,6 +223,20 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
         }
     }
 
+     // Читаем опциональный хвостовой блок Service 03 (коды ошибок DTC): [0x03, Count, DTC1_BE(2Б), ...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x03) {
+        uint8_t count = binBuf[offset + 1];
+        offset += 2;
+        if (count > OBD_ARBITER_MAX_DTCS) count = OBD_ARBITER_MAX_DTCS;
+
+        for (uint8_t d = 0; d < count; ++d) {
+            if (offset + 2 > fileSize) break;
+            uint16_t code = (static_cast<uint16_t>(binBuf[offset]) << 8) | binBuf[offset + 1];
+            offset += 2;
+            AddDtc(code);
+        }
+    }
+
     return true;
 }
 
@@ -284,6 +299,17 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
             offset += entryBytes;
         }
     }
+
+    if (_dtcCount > 0 && (offset + 2 + _dtcCount * 2) <= OBD_ARBITER_MAX_BIN_SIZE) {
+        binBuf[offset]     = 0x03;
+        binBuf[offset + 1] = _dtcCount;
+        offset += 2;
+        for (uint8_t d = 0; d < _dtcCount; ++d) {
+            binBuf[offset]     = static_cast<uint8_t>((_dtcs[d] >> 8) & 0xFF);
+            binBuf[offset + 1] = static_cast<uint8_t>(_dtcs[d] & 0xFF);
+            offset += 2;
+        }
+    }
     uint32_t savedUid = _activeUid;
     storage.DeleteRecord(savedUid);
     if (storage.StartNewCfgRecord(savedUid, offset) != RES_OK) return false;
@@ -315,8 +341,28 @@ uint32_t ObdIIProtocolArbiter::GetSupportedPidsMask(uint8_t service, uint8_t bas
     return mask;
 }
 
-uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const {
+uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) {
     if (!outPayload || maxOutSize < 3) return 0;
+    if (!outPayload || maxOutSize < 1) return 0;
+    // Service 0x03: Запрос сохранённых кодов неисправностей (DTC)
+    if (service == 0x03) {
+        uint8_t totalLen = 2 + (_dtcCount * 2);
+        if (maxOutSize < totalLen) return 0;
+
+        outPayload[0] = 0x43;
+        outPayload[1] = _dtcCount;
+        for (uint8_t i = 0; i < _dtcCount; ++i) {
+            outPayload[2 + i * 2]     = static_cast<uint8_t>((_dtcs[i] >> 8) & 0xFF);
+            outPayload[2 + i * 2 + 1] = static_cast<uint8_t>(_dtcs[i] & 0xFF);
+        }
+        return totalLen;
+    }
+    // Service 0x04: Сброс кодов неисправностей (DTC) и гашение лампы MIL
+    if (service == 0x04) {
+        ClearAllDtcs();
+        outPayload[0] = 0x44;
+        return 1;
+    }
     uint8_t responseService = service + 0x40;
     if (service == SHOW_CURRENT_DATA && (pid % 0x20 == 0)) {
         if (maxOutSize < 6) return 0;
@@ -361,4 +407,43 @@ void ObdIIProtocolArbiter::SetDynamicEnabled(bool enabled) {
     }
 
     _dynamicEnabled = enabled;
+}
+
+void ObdIIProtocolArbiter::SyncMilIndicatorWithDtcs() {
+    // Если в профиле присутствует PID 0x01 (Monitor status since DTCs cleared) — обновляем бит MIL (A7) и счётчик ошибок (A0..A6)
+    for (uint8_t i = 0; i < _entriesCount; ++i) {
+        if (_entries[i].service == SHOW_CURRENT_DATA && _entries[i].pid == 0x01 && _entries[i].dataLen == 4) {
+            uint8_t byteA = (_dtcCount > 0) ? (0x80U | (_dtcCount & 0x7FU)) : 0x00U;
+            _entries[i].value = (_entries[i].value & 0x00FFFFFFUL) | (static_cast<uint32_t>(byteA) << 24);
+            break;
+        }
+    }
+}
+
+bool ObdIIProtocolArbiter::AddDtc(uint16_t dtcCode) {
+    if (dtcCode == 0 || _dtcCount >= OBD_ARBITER_MAX_DTCS) {
+        return false;
+    }
+    for (uint8_t i = 0; i < _dtcCount; ++i) {
+        if (_dtcs[i] == dtcCode) return false; // Дубликат
+    }
+    _dtcs[_dtcCount++] = dtcCode;
+    SyncMilIndicatorWithDtcs();
+    return true;
+}
+
+bool ObdIIProtocolArbiter::RemoveDtcByIndex(uint8_t idx) {
+    if (idx >= _dtcCount) return false;
+    for (uint8_t i = idx; i + 1 < _dtcCount; ++i) {
+        _dtcs[i] = _dtcs[i + 1];
+    }
+    _dtcs[--_dtcCount] = 0;
+    SyncMilIndicatorWithDtcs();
+    return true;
+}
+
+void ObdIIProtocolArbiter::ClearAllDtcs() {
+    memset(_dtcs, 0, sizeof(_dtcs));
+    _dtcCount = 0;
+    SyncMilIndicatorWithDtcs();
 }

@@ -6,6 +6,7 @@
 #include "OBDIIPidsDefinitions.hpp"
 
 #define OBD_ARBITER_MAX_ACTIVE_PIDS 64
+#define OBD_ARBITER_MAX_DTCS        16
 #define OBD_ARBITER_MAX_BIN_SIZE    1024
 
 enum class PidDynamicMode : uint8_t {
@@ -33,14 +34,13 @@ public:
     void InitDefault();
     bool LoadConfigFromStorage(NoFsStorage& storage, uint32_t uid);
 
-    // Периодический пересчёт динамических PID (вызывать в задаче FreeRTOS каждые 20-50 мс)
     void UpdateDynamicValues(uint32_t nowMs);
-
     void SetDynamicEnabled(bool enabled);
     bool IsDynamicEnabled() const { return _dynamicEnabled; }
     bool HasDynamicPids() const;
 
-    uint8_t ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const;
+    // Увеличен буфер ответа: до 34 байт (для 16 ошибок DTC в Service 0x03)
+    uint8_t ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize);
     uint32_t GetSupportedPidsMask(uint8_t service, uint8_t basePid) const;
 
     uint32_t GetActiveUid() const { return _activeUid; }
@@ -52,12 +52,23 @@ public:
         return (idx < _entriesCount) ? &_entries[idx] : nullptr;
     }
 
+    // Методы управления ошибками DTC (Service 0x03 / 0x04)
+    uint8_t  GetDtcCount() const { return _dtcCount; }
+    uint16_t GetDtcByIndex(uint8_t idx) const { return (idx < _dtcCount) ? _dtcs[idx] : 0; }
+    bool     AddDtc(uint16_t dtcCode);
+    bool     RemoveDtcByIndex(uint8_t idx);
+    void     ClearAllDtcs();
+
     bool UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue);
     bool SaveConfigToStorage(NoFsStorage& storage);
 
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
     uint8_t  _entriesCount = 0;
+
+    uint16_t _dtcs[OBD_ARBITER_MAX_DTCS] = {0};
+    uint8_t  _dtcCount = 0;
+
     uint32_t _activeUid = 0;
     uint8_t  _activeMakeCode = 0;
     char     _activeModel[CAR_MODEL_NAME_SIZE + 1] = {0};
@@ -67,6 +78,7 @@ private:
     uint32_t _dynamicPauseTick = 0;
 
     void ClearAllPids();
+    void SyncMilIndicatorWithDtcs();
     void SetPidEntry(uint8_t service, uint8_t pid, uint8_t dataLen, PidDynamicMode mode,
                      uint32_t minVal, uint32_t maxVal, uint16_t periodMs);
     const ArbiterPidEntry* FindPid(uint8_t service, uint8_t pid) const;

@@ -224,7 +224,7 @@ void KLineInterfaceRespondent::HandleKwpStopCommunication() {
 void KLineInterfaceRespondent::HandleObdDiagnosticRequest(uint8_t service, uint8_t pid) {
     if (!_arbiter) return;
 
-    uint8_t payload[16] = {0};
+    uint8_t payload[40] = {0};
     uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload));
     if (payloadLen == 0) {
         return;
@@ -233,7 +233,7 @@ void KLineInterfaceRespondent::HandleObdDiagnosticRequest(uint8_t service, uint8
     // Пауза P2min (~25 мс) перед ответом
     HAL_Delay(25);
 
-    uint8_t txFrame[24] = {0};
+    uint8_t txFrame[48] = {0};
     if (_mode == KLineProtocolMode::ConnectedIso9141) {
         // Формат заголовка ISO 9141-2: [0x48, 0x6B, 0x10, ...payload..., CS]
         txFrame[0] = 0x48;
