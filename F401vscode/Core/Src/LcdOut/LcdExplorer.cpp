@@ -44,6 +44,16 @@ void LcdExplorer::ProcessLcdState() {
     	_pendingKey = Button::NoOne;
     	HandleKeyEvent(key);
 	}
+    // Живое обновление динамических PID без мерцания рамок (раз в 200 мс)
+    static uint32_t lastDynUiTick = 0;
+    if (_storedLcdMachineState == LcdOutState::SlotDetailsView &&
+        _arbiter && _arbiter->HasDynamicPids() && _arbiter->IsDynamicEnabled()) {
+        uint32_t now = HAL_GetTick();
+        if (now - lastDynUiTick >= 200) {
+            lastDynUiTick = now;
+            UpdateVisibleDynamicPidValues();
+        }
+    }
 	return;
 }
 
@@ -693,7 +703,30 @@ void LcdExplorer::DrawScreenPidEditModal() {
     _ButtonDrawerAnimator.DrawPidEditModal(entry->pid, pidName, rangeHint, displayBuf, unitStr);
 }
 
+void LcdExplorer::UpdateVisibleDynamicPidValues() {
+    if (!_arbiter) return;
+    uint8_t count = _arbiter->GetActiveEntriesCount();
+    if (count == 0) return;
 
+    uint8_t visibleCount = ((count - _pidScrollOffset) > 5) ? 5 : (count - _pidScrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realIdx = _pidScrollOffset + i;
+        const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(realIdx);
+        if (!entry || entry->dynMode == PidDynamicMode::Static) {
+            continue; // Статические карточки вообще не трогаем
+        }
+
+        const char* pidName = "";
+        char valBuf[20];
+        FormatPidHumanReadable(entry->pid, entry->value, entry->dataLen, pidName, valBuf, sizeof(valBuf));
+
+        _ButtonDrawerAnimator.UpdatePidCardValueOnly(
+            i,
+            valBuf,
+            (realIdx == _selectedPidIndex)
+        );
+    }
+}
 
 void LcdExplorer::DrawLoading(uint16_t percents) {
 	DrawLoadingLine(INIT_LOAD_LINE_STARTX, percents, INIT_LOAD_LINE_Y);
