@@ -686,6 +686,7 @@ void BluetoothTask(void const * argument) {
   for(;;) {
     _elm327BleRespondent.Step();
     _lcdExplorer.SetConnectionFlag(CONN_BLE, _elm327BleRespondent.IsConnected());
+    _obdProtocolArbiter.UpdateDynamicValues(HAL_GetTick());
     osDelay(5);
   }
 }

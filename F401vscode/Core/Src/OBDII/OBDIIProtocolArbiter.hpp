@@ -5,14 +5,25 @@
 #include "NoFsStorage.hpp"
 #include "OBDIIPidsDefinitions.hpp"
 
-#define OBD_ARBITER_MAX_ACTIVE_PIDS 64   // Максимум активных PID одновременно
-#define OBD_ARBITER_MAX_BIN_SIZE    512  // Временный буфер на стеке при чтении .bin
+#define OBD_ARBITER_MAX_ACTIVE_PIDS 64
+#define OBD_ARBITER_MAX_BIN_SIZE    1024
+
+enum class PidDynamicMode : uint8_t {
+    Static = 0,
+    Sweep  = 1, // Треугольник: Min -> Max -> Min
+    Ramp   = 2, // Пила: Min -> Max, сброс в Min
+    Wave   = 3  // Синусоида между Min и Max
+};
 
 struct ArbiterPidEntry {
-    uint8_t  service = 0;
-    uint8_t  pid = 0;
-    uint8_t  dataLen = 1;
-    uint32_t value = 0;
+    uint8_t        service  = 0;
+    uint8_t        pid      = 0;
+    uint8_t        dataLen  = 1;
+    PidDynamicMode dynMode  = PidDynamicMode::Static;
+    uint32_t       value    = 0; // Текущее актуальное значение (отдаётся по CAN / K-Line / BLE)
+    uint32_t       minValue = 0;
+    uint32_t       maxValue = 0;
+    uint16_t       periodMs = 0;
 };
 
 class ObdIIProtocolArbiter {
@@ -21,6 +32,14 @@ public:
 
     void InitDefault();
     bool LoadConfigFromStorage(NoFsStorage& storage, uint32_t uid);
+
+    // Периодический пересчёт динамических PID (вызывать в задаче FreeRTOS каждые 20-50 мс)
+    void UpdateDynamicValues(uint32_t nowMs);
+
+    void SetDynamicEnabled(bool enabled) { _dynamicEnabled = enabled; }
+    bool IsDynamicEnabled() const { return _dynamicEnabled; }
+    bool HasDynamicPids() const;
+
     uint8_t ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const;
     uint32_t GetSupportedPidsMask(uint8_t service, uint8_t basePid) const;
 
@@ -32,11 +51,9 @@ public:
     const ArbiterPidEntry* GetActiveEntryByIndex(uint8_t idx) const {
         return (idx < _entriesCount) ? &_entries[idx] : nullptr;
     }
-    // Обновить сырое значение PID по индексу в таблице активных записей (применяется на лету в RAM)
-    bool UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue);
-    // Перезаписать текущую конфигурацию из RAM обратно во Flash W25Q128 под тем же UID
-    bool SaveConfigToStorage(NoFsStorage& storage);
 
+    bool UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue);
+    bool SaveConfigToStorage(NoFsStorage& storage);
 
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
@@ -45,7 +62,12 @@ private:
     uint8_t  _activeMakeCode = 0;
     char     _activeModel[CAR_MODEL_NAME_SIZE + 1] = {0};
 
+    bool     _dynamicEnabled = true;
+    uint32_t _dynamicStartTick = 0;
+
     void ClearAllPids();
-    void SetPidValue(uint8_t service, uint8_t pid, uint32_t value, uint8_t dataLen);
+    void SetPidEntry(uint8_t service, uint8_t pid, uint8_t dataLen, PidDynamicMode mode,
+                     uint32_t minVal, uint32_t maxVal, uint16_t periodMs);
     const ArbiterPidEntry* FindPid(uint8_t service, uint8_t pid) const;
+    uint32_t ComputeInterpolatedValue(const ArbiterPidEntry& entry, uint32_t elapsedMs) const;
 };
