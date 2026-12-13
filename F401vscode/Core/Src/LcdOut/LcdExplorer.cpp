@@ -44,6 +44,16 @@ void LcdExplorer::ProcessLcdState() {
     	_pendingKey = Button::NoOne;
     	HandleKeyEvent(key);
 	}
+    // Живое обновление динамических PID без мерцания рамок (раз в 200 мс)
+    static uint32_t lastDynUiTick = 0;
+    if (_storedLcdMachineState == LcdOutState::SlotDetailsView &&
+        _arbiter && _arbiter->HasDynamicPids() && _arbiter->IsDynamicEnabled()) {
+        uint32_t now = HAL_GetTick();
+        if (now - lastDynUiTick >= 200) {
+            lastDynUiTick = now;
+            UpdateVisibleDynamicPidValues();
+        }
+    }
 	return;
 }
 
@@ -191,6 +201,9 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                     _isConfigDirty = false;
                     DrawScreenSlotDetails(); // Перерисовываем подвал (кнопка SAVE FLASH вернётся в спокойный цвет)
                 }
+            } else if (key == Button::Cbutton && _arbiter && _arbiter->HasDynamicPids()) {
+                _arbiter->SetDynamicEnabled(!_arbiter->IsDynamicEnabled());
+                DrawScreenSlotDetails(); // Обновляем бейдж [C] RUN <-> [C] PAUSE в шапке
             } else if (key == Button::Escape) {
                 lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
@@ -484,7 +497,7 @@ void LcdExplorer::DrawFileViewTable() {
 }
 
 void LcdExplorer::DrawScreenSlotDetails() {
-    // 1. Шапка 28px с названием выбранного авто и бейджем [ACTIVE]
+    // 1. Шапка 28px с названием выбранного авто и статусом справа
     _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
     _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
 
@@ -499,11 +512,20 @@ void LcdExplorer::DrawScreenSlotDetails() {
     _lcdGraphics.SetCursor(8, 6);
     _lcdGraphics.WriteString(titleBuf, UI_COLOR_ACCENT_CYAN);
 
-    uint8_t pidCount = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
-    char countBuf[16];
-    snprintf(countBuf, sizeof(countBuf), "%u PIDs", pidCount);
-    _lcdGraphics.SetCursor(ST7789_WIDTH - 64, 6);
-    _lcdGraphics.WriteString(countBuf, UI_COLOR_ACCENT_GREEN);
+    if (_arbiter && _arbiter->HasDynamicPids()) {
+        bool isRun = _arbiter->IsDynamicEnabled();
+        const char* dynLabel = isRun ? "[C] RUN" : "[C] PAUSE";
+        uint16_t dynColor = isRun ? UI_COLOR_ACCENT_GREEN : UI_COLOR_ACCENT_CYAN;
+
+        _lcdGraphics.SetCursor(ST7789_WIDTH - 82, 6);
+        _lcdGraphics.WriteString((char*)dynLabel, dynColor);
+    } else {
+        uint8_t pidCount = _arbiter ? _arbiter->GetActiveEntriesCount() : 0;
+        char countBuf[16];
+        snprintf(countBuf, sizeof(countBuf), "%u PIDs", pidCount);
+        _lcdGraphics.SetCursor(ST7789_WIDTH - 64, 6);
+        _lcdGraphics.WriteString(countBuf, UI_COLOR_ACCENT_GREEN);
+    }
 
     _lcdGraphics.SetBackgroundColor(prevBg);
 
@@ -511,23 +533,26 @@ void LcdExplorer::DrawScreenSlotDetails() {
     RenderVisiblePidCards();
 
     // 3. Подвал с двумя кнопками: BACK [#] слева и SAVE FLASH [B] справа
-	_lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
-	_lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
-	lcdButton backBtn = {
-		12, 152, 206, 233,
-		UI_COLOR_ACCENT_CYAN,
-		UI_COLOR_ACCENT_CYAN,
-		(char*)"BACK [#]"
-	};
-	uint16_t saveColor = _isConfigDirty ? UI_COLOR_ACCENT_GREEN : UI_COLOR_TEXT_MUTED;
-	lcdButton saveBtn = {
-		167, 307, 206, 233,
-		saveColor,
-		UI_COLOR_ACCENT_GREEN,
-		(char*)"SAVE FLASH [B]"
-	};
-	_ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
-	_ButtonDrawerAnimator.DrawButton(saveBtn, UI_COLOR_BG_PANEL);
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+
+    lcdButton backBtn = {
+        12, 152, 206, 233,
+        UI_COLOR_ACCENT_CYAN,
+        UI_COLOR_ACCENT_CYAN,
+        (char*)"BACK [#]"
+    };
+
+    uint16_t saveColor = _isConfigDirty ? UI_COLOR_ACCENT_GREEN : UI_COLOR_TEXT_MUTED;
+    lcdButton saveBtn = {
+        167, 307, 206, 233,
+        saveColor,
+        UI_COLOR_ACCENT_GREEN,
+        (char*)"SAVE FLASH [B]"
+    };
+
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+    _ButtonDrawerAnimator.DrawButton(saveBtn, UI_COLOR_BG_PANEL);
 }
 
 void LcdExplorer::RenderVisiblePidCards() {
@@ -693,7 +718,30 @@ void LcdExplorer::DrawScreenPidEditModal() {
     _ButtonDrawerAnimator.DrawPidEditModal(entry->pid, pidName, rangeHint, displayBuf, unitStr);
 }
 
+void LcdExplorer::UpdateVisibleDynamicPidValues() {
+    if (!_arbiter) return;
+    uint8_t count = _arbiter->GetActiveEntriesCount();
+    if (count == 0) return;
 
+    uint8_t visibleCount = ((count - _pidScrollOffset) > 5) ? 5 : (count - _pidScrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realIdx = _pidScrollOffset + i;
+        const ArbiterPidEntry* entry = _arbiter->GetActiveEntryByIndex(realIdx);
+        if (!entry || entry->dynMode == PidDynamicMode::Static) {
+            continue; // Статические карточки вообще не трогаем
+        }
+
+        const char* pidName = "";
+        char valBuf[20];
+        FormatPidHumanReadable(entry->pid, entry->value, entry->dataLen, pidName, valBuf, sizeof(valBuf));
+
+        _ButtonDrawerAnimator.UpdatePidCardValueOnly(
+            i,
+            valBuf,
+            (realIdx == _selectedPidIndex)
+        );
+    }
+}
 
 void LcdExplorer::DrawLoading(uint16_t percents) {
 	DrawLoadingLine(INIT_LOAD_LINE_STARTX, percents, INIT_LOAD_LINE_Y);

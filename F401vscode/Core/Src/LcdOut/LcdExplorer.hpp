@@ -118,6 +118,7 @@ private:
 	void FormatPidHumanReadable(uint8_t pid, uint32_t rawVal, uint8_t len, 
 		const char*& outName, char* outValBuf, size_t bufSize);
 	void DrawScreenPidEditModal();
+	void UpdateVisibleDynamicPidValues();
 	void GetPidEditMeta(uint8_t pid, uint32_t rawVal, uint8_t len, const char*& outName, const char*& outUnit,
                     	int32_t& outCurPhys, int32_t& outMin, int32_t& outMax, bool& outAllowNegative);
 	uint32_t ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t len);

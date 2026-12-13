@@ -446,3 +446,31 @@ void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const
 	DrawButton(applyBtn, UI_COLOR_BG_PANEL);
 	DrawButton(cancelBtn, UI_COLOR_BG_PANEL);
 }
+
+void ButtonDrawerAnimator::UpdatePidCardValueOnly(uint8_t cardIndex, const char* formattedValue, bool isSelected) {
+	const uint8_t  startY = 34 + (cardIndex * 31);
+	const uint8_t  height = 27;
+	const uint16_t startX = 8;
+	const uint16_t width  = ST7789_WIDTH - 16; // 304px
+
+	uint16_t cardBg = isSelected ? UI_COLOR_BG_BADGE : UI_COLOR_BG_CARD;
+	uint8_t  textY  = startY + ((height - _lcdGraphics->GetCurrentFontHeight()) / 2);
+
+	// 1. Заливаем только правую зону текста внутри карточки (x: 192 .. 304), не трогая рамку и название!
+	const uint16_t clearX = startX + 184;
+	const uint16_t clearW = width - 184 - 6;
+	_lcdGraphics->FillRectangle(clearX, startY + 3, clearW, height - 6, cardBg);
+
+	// 2. Пишем свежее значение прижатым к правому краю
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	_lcdGraphics->SetBackgroundColor(cardBg);
+
+	uint16_t valLen = strlen(formattedValue);
+	uint16_t valPx  = valLen * _lcdGraphics->GetCurrentFontWidth();
+	uint16_t valX   = (startX + width - 8 > valPx) ? (startX + width - 8 - valPx) : clearX;
+
+	_lcdGraphics->SetCursor(valX, textY);
+	_lcdGraphics->WriteString((char*)formattedValue, UI_COLOR_ACCENT_GREEN);
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+}
