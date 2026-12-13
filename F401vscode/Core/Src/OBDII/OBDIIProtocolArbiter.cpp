@@ -64,6 +64,7 @@ void ObdIIProtocolArbiter::InitDefault() {
     _activeMakeCode = 0x02;
     strcpy(_activeModel, "Default");
     _dynamicStartTick = HAL_GetTick();
+    _dynamicPauseTick = 0;
 
     SetPidEntry(SHOW_CURRENT_DATA, ENGINE_COOLANT_TEMPERATURE, 1, PidDynamicMode::Static, 130, 130, 0);
     SetPidEntry(SHOW_CURRENT_DATA, ENGINE_SPEED_RPM, 2, PidDynamicMode::Static, (255U << 8) | 44U, (255U << 8) | 44U, 0);
@@ -161,6 +162,7 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
     _activeUid = uid;
     _activeMakeCode = makeCode;
     _dynamicStartTick = HAL_GetTick();
+    _dynamicPauseTick = 0;
     _dynamicEnabled = true;
 
     memcpy(_activeModel, &binBuf[1], CAR_MODEL_NAME_SIZE);
@@ -339,4 +341,24 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
         outPayload[2 + i] = static_cast<uint8_t>((entry->value >> shift) & 0xFF);
     }
 return totalLen;
+}
+
+void ObdIIProtocolArbiter::SetDynamicEnabled(bool enabled) {
+    if (_dynamicEnabled == enabled) {
+        return;
+    }
+
+    uint32_t now = HAL_GetTick();
+    if (!enabled) {
+        // Запоминаем момент постановки на паузу
+        _dynamicPauseTick = now;
+    } else {
+        // Сдвигаем стартовый тик на длительность паузы, чтобы фаза продолжилась с той же точки
+        if (_dynamicPauseTick > 0) {
+            _dynamicStartTick += (now - _dynamicPauseTick);
+            _dynamicPauseTick = 0;
+        }
+    }
+
+    _dynamicEnabled = enabled;
 }

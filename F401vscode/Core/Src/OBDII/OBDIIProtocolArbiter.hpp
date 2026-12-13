@@ -36,7 +36,7 @@ public:
     // Периодический пересчёт динамических PID (вызывать в задаче FreeRTOS каждые 20-50 мс)
     void UpdateDynamicValues(uint32_t nowMs);
 
-    void SetDynamicEnabled(bool enabled) { _dynamicEnabled = enabled; }
+    void SetDynamicEnabled(bool enabled);
     bool IsDynamicEnabled() const { return _dynamicEnabled; }
     bool HasDynamicPids() const;
 
@@ -64,6 +64,7 @@ private:
 
     bool     _dynamicEnabled = true;
     uint32_t _dynamicStartTick = 0;
+    uint32_t _dynamicPauseTick = 0;
 
     void ClearAllPids();
     void SetPidEntry(uint8_t service, uint8_t pid, uint8_t dataLen, PidDynamicMode mode,

@@ -99,6 +99,7 @@ Button ButtonControl::Filter() {
         case Button::AsteriskButton: _lastPressed = Button::Enter;      break;
         case Button::SharpButton:    _lastPressed = Button::Escape;     break;
         case Button::Bbutton:        _lastPressed = Button::Bbutton;    break; // Сохранение во Flash
+        case Button::Cbutton:        _lastPressed = Button::Cbutton;    break; // Пауза / Старт динамики
         default:                     _lastPressed = Button::NoOne;      break;
     }
     return _lastPressed;
