@@ -384,7 +384,8 @@ void ButtonDrawerAnimator::DrawConnectionBadges(uint8_t activeMask) {
 	_lcdGraphics->SetBackgroundColor(prevBg);
 }
 
-void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const char* rangeHint, const char* inputStr, const char* unitStr) {
+void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const char* rangeHint, const char* inputStr, 
+											const char* unitStr, const char* rawPreviewStr) {
 	const uint16_t mx = 16;
 	const uint8_t  my = 22;
 	const uint16_t mw = 288;
@@ -406,14 +407,14 @@ void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const
 	_lcdGraphics->SetCursor(mx + 10, my + 5);
 	_lcdGraphics->WriteString(hdr, UI_COLOR_ACCENT_CYAN);
 
-	// 2. Диапазон допустимых значений
+	// 2. Диапазон допустимых физических значений
 	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
-	_lcdGraphics->SetCursor(mx + 14, my + 36);
+	_lcdGraphics->SetCursor(mx + 14, my + 34);
 	_lcdGraphics->WriteString((char*)rangeHint, UI_COLOR_TEXT_MUTED);
 
 	// 3. Поле ввода числа с неоновой циановой рамкой
 	const uint16_t boxX = mx + 14;
-	const uint8_t  boxY = my + 60;
+	const uint8_t  boxY = my + 56;
 	const uint16_t boxW = mw - 28;
 	const uint8_t  boxH = 34;
 
@@ -426,19 +427,23 @@ void ButtonDrawerAnimator::DrawPidEditModal(uint8_t pid, const char* name, const
 	_lcdGraphics->SetCursor(boxX + 12, boxY + 9);
 	_lcdGraphics->WriteString(valLine, UI_COLOR_ACCENT_GREEN);
 
-	// 4. Подсказки по клавишам матрицы 4x4
+	// 4. Живой пересчёт в сырой код SAE J1979 (Raw: 13600 [0x3520])
 	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
-	_lcdGraphics->SetCursor(mx + 14, my + 108);
-	_lcdGraphics->WriteString((char*)"[0-9] Input   [D] Backspace", UI_COLOR_TEXT_MAIN);
-	_lcdGraphics->SetCursor(mx + 14, my + 128);
-	_lcdGraphics->WriteString((char*)"[*] Sign +/-  [#] Cancel", UI_COLOR_TEXT_MUTED);
+	_lcdGraphics->SetCursor(mx + 14, my + 98);
+	_lcdGraphics->WriteString((char*)rawPreviewStr, UI_COLOR_ACCENT_CYAN);
 
-	// 5. Подвал модалки с кнопками [A] APPLY и [#] CANCEL
+	// 5. Подсказка по клавишам матрицы 4x4
+	_lcdGraphics->SetCursor(mx + 14, my + 122);
+	_lcdGraphics->WriteString((char*)"[0-9] Num  [D] Del  [*] +/-", UI_COLOR_TEXT_MUTED);
+
+	// 6. Подвал модалки с кнопками [A] APPLY и [#] CANCEL
 	const uint8_t footerY = my + 152;
 	_lcdGraphics->DrawHorizontalLine(mx + 1, mx + mw - 2, footerY, UI_COLOR_BORDER);
 
-	lcdButton applyBtn  = { mx + 12,  mx + 138, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"[A] APPLY" };
-	lcdButton cancelBtn = { mx + 150, mx + 275, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_RED,   UI_COLOR_ACCENT_RED,   (char*)"[#] CANCEL" };
+	lcdButton applyBtn  = { mx + 12,  mx + 138, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_GREEN, 
+		UI_COLOR_ACCENT_GREEN, (char*)"[A] APPLY" };
+	lcdButton cancelBtn = { mx + 150, mx + 275, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_RED,   
+		UI_COLOR_ACCENT_RED,   (char*)"[#] CANCEL" };
 
 	_lcdGraphics->SetBackgroundColor(prevBg);
 	_lcdGraphics->DrawRoundRect(mx, my, mw, mh, r, UI_COLOR_BORDER);
