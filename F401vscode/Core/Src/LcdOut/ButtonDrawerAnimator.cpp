@@ -479,3 +479,98 @@ void ButtonDrawerAnimator::UpdatePidCardValueOnly(uint8_t cardIndex, const char*
 
 	_lcdGraphics->SetBackgroundColor(prevBg);
 }
+
+void ButtonDrawerAnimator::DrawDtcCard(uint8_t cardIndex, uint8_t dtcNum, const char* dtcCodeStr, const char* descStr, bool isSelected) {
+	const uint8_t  startY = 34 + (cardIndex * 31);
+	const uint8_t  height = 27;
+	const uint16_t startX = 8;
+	const uint16_t width  = ST7789_WIDTH - 16; // 304px
+
+	uint16_t cardBg      = isSelected ? UI_COLOR_BG_BADGE : UI_COLOR_BG_CARD;
+	uint16_t borderColor = isSelected ? UI_COLOR_ACCENT_RED : UI_COLOR_BORDER;
+	uint16_t textColor   = isSelected ? UI_COLOR_TEXT_MAIN : UI_COLOR_TEXT_MUTED;
+
+	_lcdGraphics->FillRoundRect(startX, startY, width, height, 5, cardBg);
+	_lcdGraphics->DrawRoundRect(startX, startY, width, height, 5, borderColor);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+	_lcdGraphics->SetBackgroundColor(cardBg);
+
+	uint8_t textY = startY + ((height - _lcdGraphics->GetCurrentFontHeight()) / 2);
+
+	// 1. Номер и 5-символьный код ошибки (например: #01  P0300)
+	char codeBuf[16];
+	snprintf(codeBuf, sizeof(codeBuf), "#%02u %s", dtcNum, dtcCodeStr);
+	_lcdGraphics->SetCursor(startX + 8, textY);
+	_lcdGraphics->WriteString(codeBuf, UI_COLOR_ACCENT_RED);
+
+	// 2. Короткое описание системы/ошибки справа
+	char shortDesc[24];
+	snprintf(shortDesc, sizeof(shortDesc), "%.21s", descStr);
+	_lcdGraphics->SetCursor(startX + 104, textY);
+	_lcdGraphics->WriteString(shortDesc, textColor);
+
+	if (isSelected) {
+		_lcdGraphics->SetCursor(startX + width - 14, textY);
+		_lcdGraphics->WriteChar('>', UI_COLOR_ACCENT_RED);
+	}
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+}
+
+void ButtonDrawerAnimator::DrawDtcAddModal(const char* dtcPreviewStr, const char* hintStr) {
+	const uint16_t mx = 16;
+	const uint8_t  my = 22;
+	const uint16_t mw = 288;
+	const uint8_t  mh = 196;
+	const uint8_t  r  = 7;
+
+	_lcdGraphics->FillRoundRect(mx, my, mw, mh, r, UI_COLOR_BG_PANEL);
+	_lcdGraphics->FillRoundRect(mx + 1, my + 1, mw - 2, 24, r - 1, UI_COLOR_BG_APP);
+	_lcdGraphics->FillRectangle(mx + 1, my + 18, mw - 2, 7, UI_COLOR_BG_APP);
+	_lcdGraphics->DrawHorizontalLine(mx + 1, mx + mw - 2, my + 25, UI_COLOR_BORDER);
+
+	uint16_t prevBg = _lcdGraphics->GetBackgroundColor();
+
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_APP);
+	_lcdGraphics->SetCursor(mx + 10, my + 5);
+	_lcdGraphics->WriteString((char*)"ADD DTC FAULT CODE", UI_COLOR_ACCENT_RED);
+
+	// Подсказка по типу системы (Powertrain / Chassis / Body / Network)
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
+	_lcdGraphics->SetCursor(mx + 14, my + 34);
+	_lcdGraphics->WriteString((char*)hintStr, UI_COLOR_TEXT_MUTED);
+
+	// Поле ввода 5-значного кода (например: P 0 3 0 _)
+	const uint16_t boxX = mx + 14;
+	const uint8_t  boxY = my + 56;
+	const uint16_t boxW = mw - 28;
+	const uint8_t  boxH = 34;
+
+	_lcdGraphics->FillRoundRect(boxX, boxY, boxW, boxH, 5, UI_COLOR_BG_APP);
+	_lcdGraphics->DrawRoundRect(boxX, boxY, boxW, boxH, 5, UI_COLOR_ACCENT_RED);
+
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_APP);
+	_lcdGraphics->SetCursor(boxX + 16, boxY + 9);
+	_lcdGraphics->WriteString((char*)dtcPreviewStr, UI_COLOR_ACCENT_GREEN);
+
+	// Подсказки клавиш
+	_lcdGraphics->SetBackgroundColor(UI_COLOR_BG_PANEL);
+	_lcdGraphics->SetCursor(mx + 14, my + 100);
+	_lcdGraphics->WriteString((char*)"[*] Sys P/C/B/U  [0-9,A-D] Hex", UI_COLOR_TEXT_MAIN);
+	_lcdGraphics->SetCursor(mx + 14, my + 120);
+	_lcdGraphics->WriteString((char*)"[5] Save DTC     [#] Cancel", UI_COLOR_TEXT_MUTED);
+
+	// Подвал модалки
+	const uint8_t footerY = my + 152;
+	_lcdGraphics->DrawHorizontalLine(mx + 1, mx + mw - 2, footerY, UI_COLOR_BORDER);
+
+	lcdButton okBtn     = { mx + 12,  mx + 138, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"[5] ADD DTC" };
+	lcdButton cancelBtn = { mx + 150, mx + 275, footerY + 7, my + mh - 8, UI_COLOR_ACCENT_RED,   UI_COLOR_ACCENT_RED,   (char*)"[#] CANCEL" };
+
+	_lcdGraphics->SetBackgroundColor(prevBg);
+	_lcdGraphics->DrawRoundRect(mx, my, mw, mh, r, UI_COLOR_BORDER);
+
+	DrawButton(okBtn, UI_COLOR_BG_PANEL);
+	DrawButton(cancelBtn, UI_COLOR_BG_PANEL);
+}

@@ -70,6 +70,11 @@ class LcdExplorer {
 	uint8_t _pidEditLen = 0;
 	bool    _pidEditNegative = false;
 	bool    _isConfigDirty = false; // Флаг несохранённых в Flash изменений
+	uint8_t _selectedDtcIndex = 0;
+	uint8_t _dtcScrollOffset = 0;
+	uint8_t _dtcSysIndex = 0;       // 0='P', 1='C', 2='B', 3='U'
+	char    _dtcDigits[5] = {0};    // До 4 HEX-символов после буквы (например "0300")
+	uint8_t _dtcDigitsLen = 0;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -122,7 +127,11 @@ private:
 	void GetPidEditMeta(uint8_t pid, uint32_t rawVal, uint8_t len, const char*& outName, const char*& outUnit,
                     	int32_t& outCurPhys, int32_t& outMin, int32_t& outMax, bool& outAllowNegative);
 	uint32_t ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t len);
-
+	void DrawScreenDtcList();
+	void RenderVisibleDtcCards();
+	void DrawScreenDtcAddModal();
+	void FormatDtcCode(uint16_t word, char* outCodeBuf, const char*& outDesc);
+	uint16_t EncodeDtcInput() const;
 };
 
 #endif

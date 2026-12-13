@@ -77,6 +77,12 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
     	case LcdOutState::PidEditModalView: 
     		DrawScreenPidEditModal(); 
     	break;
+        case LcdOutState::DtcListView:
+            DrawScreenDtcList();
+        break;
+        case LcdOutState::DtcAddModalView:
+            DrawScreenDtcAddModal();
+        break;
 		case LcdOutState::MenuView:
 		break;
 		case LcdOutState::PassOut:
@@ -204,11 +210,15 @@ void LcdExplorer::HandleKeyEvent(Button key) {
             } else if (key == Button::Cbutton && _arbiter && _arbiter->HasDynamicPids()) {
                 _arbiter->SetDynamicEnabled(!_arbiter->IsDynamicEnabled());
                 DrawScreenSlotDetails(); // Обновляем бейдж [C] RUN <-> [C] PAUSE в шапке
+            } else if (key == Button::Dbutton && _arbiter) {
+                _selectedDtcIndex = 0;
+                _dtcScrollOffset = 0;
+                _lcdStateMachine->SetState(LcdOutState::DtcListView);
             } else if (key == Button::Escape) {
                 lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
                 _lcdStateMachine->SetState(LcdOutState::FilesView);
-            }
+            } 
         } break;
 
         case LcdOutState::PidEditModalView: {
@@ -304,7 +314,102 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 _needRedraw = true;
             }
         } break;
+        case LcdOutState::DtcListView: {
+            uint8_t dtcCount = _arbiter ? _arbiter->GetDtcCount() : 0;
 
+            if (key == Button::ArrowUp && dtcCount > 0) {
+                _selectedDtcIndex = (_selectedDtcIndex > 0) ? (_selectedDtcIndex - 1) : (dtcCount - 1);
+                RenderVisibleDtcCards();
+            } else if (key == Button::ArrowDown && dtcCount > 0) {
+                _selectedDtcIndex = (_selectedDtcIndex + 1 < dtcCount) ? (_selectedDtcIndex + 1) : 0;
+                RenderVisibleDtcCards();
+            } else if (key == Button::Abutton && _arbiter && dtcCount < OBD_ARBITER_MAX_DTCS) {
+                // Открываем модалку ввода нового кода DTC
+                _dtcSysIndex = 0; // P
+                memset(_dtcDigits, 0, sizeof(_dtcDigits));
+                _dtcDigitsLen = 0;
+                if (_keyController) _keyController->SetNumericMode(true);
+                _lcdStateMachine->SetState(LcdOutState::DtcAddModalView);
+            } else if (key == Button::Dbutton && _arbiter && dtcCount > 0) {
+                // Удаление одной выбранной ошибки по клавише [D]
+                if (_arbiter->RemoveDtcByIndex(_selectedDtcIndex)) {
+                    _isConfigDirty = true;
+                    DrawScreenDtcList();
+                }
+            } else if (key == Button::Cbutton && _arbiter && dtcCount > 0) {
+                // Полная очистка всех ошибок по [C]
+                _arbiter->ClearAllDtcs();
+                _selectedDtcIndex = 0;
+                _dtcScrollOffset = 0;
+                _isConfigDirty = true;
+                DrawScreenDtcList();
+            } else if (key == Button::Escape) {
+                lcdButton backBtn = { 8, 102, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
+                _ButtonDrawerAnimator.AnimateButton(backBtn);
+                _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+            }
+        }
+        break;
+        case LcdOutState::DtcAddModalView:
+            if (key == Button::AsteriskButton) {
+                // Циклическое переключение буквы системы P -> C -> B -> U
+                _dtcSysIndex = (_dtcSysIndex + 1) % 4;
+                DrawScreenDtcAddModal();
+            } else if (key == Button::SharpButton) {
+                // Отмена
+                if (_keyController) _keyController->SetNumericMode(false);
+                _lcdStateMachine->SetState(LcdOutState::DtcListView);
+            } else if (key == Button::Five && _dtcDigitsLen == 4) {
+                // Сохранить введённый 5-символьный код DTC (например P0300)
+                // Примечание: чтобы цифра '5' могла вводиться как символ кода, подтверждаем ввод если все 4 символа уже набраны!
+                uint16_t newCode = EncodeDtcInput();
+                if (_arbiter && _arbiter->AddDtc(newCode)) {
+                    _isConfigDirty = true;
+                }
+                if (_keyController) _keyController->SetNumericMode(false);
+                _lcdStateMachine->SetState(LcdOutState::DtcListView);
+            } else {
+                // Ввод 4 символов кода: первый символ 0..3, остальные 0..9 и A..D (повторное нажатие D листает D -> E -> F)
+                char ch = 0;
+                switch (key) {
+                    case Button::Zero:  ch = '0'; break;
+                    case Button::One:   ch = '1'; break;
+                    case Button::Two:   ch = '2'; break;
+                    case Button::Three: ch = '3'; break;
+                    case Button::Four:  ch = '4'; break;
+                    case Button::Five:  ch = '5'; break;
+                    case Button::Six:   ch = '6'; break;
+                    case Button::Seven: ch = '7'; break;
+                    case Button::Eight: ch = '8'; break;
+                    case Button::Nine:  ch = '9'; break;
+                    case Button::Abutton: ch = 'A'; break;
+                    case Button::Bbutton: ch = 'B'; break;
+                    case Button::Cbutton: ch = 'C'; break;
+                    case Button::Dbutton: ch = 'D'; break;
+                    default: break;
+                }
+
+                if (ch != 0) {
+                    if (_dtcDigitsLen == 0) {
+                        // Первый разряд после буквы P/C/B/U по стандарту SAE J2012 может быть только 0, 1, 2 или 3
+                        if (ch >= '0' && ch <= '3') {
+                            _dtcDigits[_dtcDigitsLen++] = ch;
+                            DrawScreenDtcAddModal();
+                        }
+                    } else if (_dtcDigitsLen < 4) {
+                        _dtcDigits[_dtcDigitsLen++] = ch;
+                        DrawScreenDtcAddModal();
+                    } else if (ch == 'D') {
+                        // Если 4 символа уже введены — клавиша D позволяет пролистать последний символ D -> E -> F -> 0
+                        char last = _dtcDigits[3];
+                        if (last == 'D') _dtcDigits[3] = 'E';
+                        else if (last == 'E') _dtcDigits[3] = 'F';
+                        else _dtcDigits[3] = 'D';
+                        DrawScreenDtcAddModal();
+                    }
+                }
+            }
+        break;
         default:
             break;
     }
@@ -903,6 +1008,139 @@ uint32_t LcdExplorer::ConvertPhysicalToRaw(uint8_t pid, int32_t physVal, uint8_t
         default:
             return static_cast<uint32_t>(physVal);
     }
+}
+
+void LcdExplorer::FormatDtcCode(uint16_t word, char* outCodeBuf, const char*& outDesc) {
+    static const char kSysChars[4] = { 'P', 'C', 'B', 'U' };
+    uint8_t sysIdx = (word >> 14) & 0x03;
+    uint8_t d1     = (word >> 12) & 0x03;
+    uint16_t rest  = word & 0x0FFF;
+
+    snprintf(outCodeBuf, 8, "%c%u%03X", kSysChars[sysIdx], d1, rest);
+
+    switch (word) {
+        case 0x0300: outDesc = "Random Misfire";    break;
+        case 0x0301: outDesc = "Cyl 1 Misfire";     break;
+        case 0x0302: outDesc = "Cyl 2 Misfire";     break;
+        case 0x0171: outDesc = "System Too Lean";   break;
+        case 0x0172: outDesc = "System Too Rich";   break;
+        case 0x0102: outDesc = "MAF Circuit Low";   break;
+        case 0x0113: outDesc = "IAT Circuit High";  break;
+        case 0x0118: outDesc = "ECT Circuit High";  break;
+        case 0x0122: outDesc = "TPS Circuit Low";   break;
+        case 0x0134: outDesc = "O2 Sensor No Act";  break;
+        case 0x0420: outDesc = "Catalyst Eff Low";  break;
+        case 0x0500: outDesc = "VSS Malfunction";   break;
+        case 0x0562: outDesc = "System Volt Low";   break;
+        case 0xC100: outDesc = "Lost Comm ECM/PCM"; break;
+        case 0xC121: outDesc = "Lost Comm ABS";     break;
+        default:
+            if (sysIdx == 0)      outDesc = "Powertrain Fault";
+            else if (sysIdx == 1) outDesc = "Chassis Fault";
+            else if (sysIdx == 2) outDesc = "Body Fault";
+            else                  outDesc = "Network Fault";
+            break;
+    }
+}
+
+uint16_t LcdExplorer::EncodeDtcInput() const {
+    uint16_t sysBits = static_cast<uint16_t>(_dtcSysIndex & 0x03) << 14;
+    uint16_t d1 = 0;
+    uint16_t rest = 0;
+
+    if (_dtcDigitsLen >= 1 && _dtcDigits[0] >= '0' && _dtcDigits[0] <= '3') {
+        d1 = static_cast<uint16_t>(_dtcDigits[0] - '0') << 12;
+    }
+    for (uint8_t i = 1; i < _dtcDigitsLen && i < 4; ++i) {
+        char c = _dtcDigits[i];
+        uint16_t nib = 0;
+        if (c >= '0' && c <= '9') nib = c - '0';
+        else if (c >= 'A' && c <= 'F') nib = c - 'A' + 10;
+        rest |= (nib << ((3 - i) * 4));
+    }
+    return sysBits | d1 | rest;
+}
+
+void LcdExplorer::DrawScreenDtcList() {
+    _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
+
+    uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
+    _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString((char*)"SERVICE 03 - DTC LIST", UI_COLOR_ACCENT_RED);
+
+    uint8_t dtcCount = _arbiter ? _arbiter->GetDtcCount() : 0;
+    char cntBuf[16];
+    snprintf(cntBuf, sizeof(cntBuf), "%u / %u", dtcCount, OBD_ARBITER_MAX_DTCS);
+    _lcdGraphics.SetCursor(ST7789_WIDTH - 56, 6);
+    _lcdGraphics.WriteString(cntBuf, UI_COLOR_TEXT_MAIN);
+
+    _lcdGraphics.SetBackgroundColor(prevBg);
+
+    RenderVisibleDtcCards();
+
+    // Подвал с тремя компактными действиями: BACK [#], + ADD [A], CLEAR [C]
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+
+    lcdButton backBtn  = { 8,   102, 206, 233, UI_COLOR_ACCENT_CYAN,  UI_COLOR_ACCENT_CYAN,  (char*)"BACK [#]" };
+    lcdButton addBtn   = { 110, 208, 206, 233, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"ADD [A]" };
+    lcdButton clearBtn = { 216, 311, 206, 233, UI_COLOR_ACCENT_RED,   UI_COLOR_ACCENT_RED,   (char*)"CLR [C]" };
+
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+    _ButtonDrawerAnimator.DrawButton(addBtn, UI_COLOR_BG_PANEL);
+    _ButtonDrawerAnimator.DrawButton(clearBtn, UI_COLOR_BG_PANEL);
+}
+
+void LcdExplorer::RenderVisibleDtcCards() {
+    _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
+
+    uint8_t count = _arbiter ? _arbiter->GetDtcCount() : 0;
+    if (count == 0) {
+        _lcdGraphics.SetTextPosition(Sixth, 10);
+        _lcdGraphics.WriteString((char*)"No DTCs (Press [A] to add)", UI_COLOR_TEXT_MUTED);
+        return;
+    }
+
+    if (_selectedDtcIndex >= count) _selectedDtcIndex = count - 1;
+    if (_selectedDtcIndex < _dtcScrollOffset) {
+        _dtcScrollOffset = _selectedDtcIndex;
+    } else if (_selectedDtcIndex >= _dtcScrollOffset + 5) {
+        _dtcScrollOffset = _selectedDtcIndex - 4;
+    }
+
+    uint8_t visibleCount = ((count - _dtcScrollOffset) > 5) ? 5 : (count - _dtcScrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realIdx = _dtcScrollOffset + i;
+        uint16_t word = _arbiter->GetDtcByIndex(realIdx);
+
+        char codeStr[8];
+        const char* descStr = "";
+        FormatDtcCode(word, codeStr, descStr);
+
+        _ButtonDrawerAnimator.DrawDtcCard(i, realIdx + 1, codeStr, descStr, (realIdx == _selectedDtcIndex));
+    }
+}
+
+void LcdExplorer::DrawScreenDtcAddModal() {
+    static const char kSysChars[4] = { 'P', 'C', 'B', 'U' };
+    static const char* kSysHints[4] = {
+        "System: P (Powertrain)",
+        "System: C (Chassis)",
+        "System: B (Body)",
+        "System: U (Network)"
+    };
+
+    char preview[20];
+    char d0 = (_dtcDigitsLen >= 1) ? _dtcDigits[0] : '_';
+    char d1 = (_dtcDigitsLen >= 2) ? _dtcDigits[1] : '_';
+    char d2 = (_dtcDigitsLen >= 3) ? _dtcDigits[2] : '_';
+    char d3 = (_dtcDigitsLen >= 4) ? _dtcDigits[3] : '_';
+
+    snprintf(preview, sizeof(preview), "Code:  %c %c %c %c %c", kSysChars[_dtcSysIndex & 0x03], d0, d1, d2, d3);
+    _ButtonDrawerAnimator.DrawDtcAddModal(preview, kSysHints[_dtcSysIndex & 0x03]);
 }
 
 void LcdExplorer::SetConnectionFlag(ConnectionFlags flag, bool connected) {
