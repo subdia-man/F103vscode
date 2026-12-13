@@ -153,6 +153,10 @@ public:
 
 	void UpdatePidCardValueOnly(uint8_t cardIndex, const char* formattedValue, bool isSelected);
 
+	void DrawDtcCard(uint8_t cardIndex, uint8_t dtcNum, const char* dtcCodeStr, const char* descStr, bool isSelected);
+	void DrawDtcAddModal(const char* dtcPreviewStr, const char* hintStr);
+
+
 	status GetStatus() {
 		return _statusConnected;
 	}

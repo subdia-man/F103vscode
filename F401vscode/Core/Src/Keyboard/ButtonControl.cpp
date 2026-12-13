@@ -100,8 +100,10 @@ Button ButtonControl::Filter() {
         case Button::SharpButton:    _lastPressed = Button::Escape;     break;
         case Button::Bbutton:        _lastPressed = Button::Bbutton;    break; // Сохранение во Flash
         case Button::Cbutton:        _lastPressed = Button::Cbutton;    break; // Пауза / Старт динамики
+        case Button::Dbutton:        _lastPressed = Button::Dbutton;    break; // Переход к ошибкам DTC
         default:                     _lastPressed = Button::NoOne;      break;
     }
+
     return _lastPressed;
 }
 

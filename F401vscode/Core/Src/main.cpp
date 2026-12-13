@@ -85,9 +85,9 @@ FileUIDGenerator _fileUidGenerator;
 ButtonControl _buttonControl;
 LcdKeyController _lcdKeyController(_lcdStateMachine, _buttonControl, _lcdExplorer);
 MCP2515CAN _mcp2515Can;
-OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent;
-KLineInterfaceRespondent _kLineInterfaceRespondent;
 ObdIIProtocolArbiter _obdProtocolArbiter;
+OBDIICanInterfaceRespondent _oBDIICanInterfaceRespondent(_obdProtocolArbiter);
+KLineInterfaceRespondent _kLineInterfaceRespondent(_obdProtocolArbiter);
 Elm327BleRespondent _elm327BleRespondent(_obdProtocolArbiter);
 /* USER CODE END PV */
 
@@ -659,10 +659,21 @@ void CanRxTask(void const* argument) {
               _lcdExplorer.SetConnectionFlag(CONN_CAN, true);
             }
 
+            uint8_t pciType = (rxMsg.data[0] >> 4) & 0x0F;
             uint8_t* resp =
                 _oBDIICanInterfaceRespondent.RecognizeRequestAndGetResponse(rxMsg.data, sizeof(rxMsg.data));
-            if (resp) {
+            if (resp && resp[0] != 0x00) {
                 _mcp2515Can.SendMessage(resp, 8); // отправит с ID 0x7E8
+                // Если это был ответ на Flow Control (0x30) и остались ещё кадры Consecutive Frame (при > 5 DTC)
+                if (pciType == 0x03) {
+                    while (_oBDIICanInterfaceRespondent.HasPendingMultiFrame()) {
+                        osDelay(1);
+                        uint8_t* nextCf = _oBDIICanInterfaceRespondent.GetNextConsecutiveFrame();
+                        if (nextCf && nextCf[0] != 0x00) {
+                            _mcp2515Can.SendMessage(nextCf, 8);
+                        }
+                    }
+                }
             }
         }
 
@@ -676,8 +687,11 @@ void CanRxTask(void const* argument) {
 }
 
 void KLineTask(void const * argument) {
+  _kLineInterfaceRespondent.Init();
   for(;;) {
-    
+    _kLineInterfaceRespondent.Step();
+    _lcdExplorer.SetConnectionFlag(CONN_KLINE, _kLineInterfaceRespondent.IsConnected());
+    osDelay(5);
   }
 }
 

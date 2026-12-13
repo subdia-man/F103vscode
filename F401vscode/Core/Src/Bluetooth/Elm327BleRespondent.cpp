@@ -208,7 +208,7 @@ void Elm327BleRespondent::HandleObdHexCommand(const char* cmd) {
     uint8_t service = reqBytes[0];
     uint8_t pid     = reqBytes[1];
 
-    uint8_t payload[16] = {0};
+    uint8_t payload[40] = {0};
     uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload));
     if (payloadLen == 0) {
         SendElmPrompt("NO DATA");
@@ -216,7 +216,7 @@ void Elm327BleRespondent::HandleObdHexCommand(const char* cmd) {
     }
 
     // Формируем ASCII-строку ответа (с заголовком 7E8, если включён ATH1, и с пробелами, если ATS1)
-    char respStr[64] = {0};
+    char respStr[128] = {0};
     uint8_t pos = 0;
 
     if (_headersEnabled) {
