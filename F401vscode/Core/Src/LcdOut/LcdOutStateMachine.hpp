@@ -10,6 +10,7 @@ enum LcdOutState {
 	PidEditModalView,
 	DtcListView,
 	DtcAddModalView,
+	VehicleInfoView,
 	MenuView,
 	PassOut,
 };

@@ -132,6 +132,7 @@ private:
 	void DrawScreenDtcAddModal();
 	void FormatDtcCode(uint16_t word, char* outCodeBuf, const char*& outDesc);
 	uint16_t EncodeDtcInput() const;
+	void DrawScreenVehicleInfo();
 };
 
 #endif

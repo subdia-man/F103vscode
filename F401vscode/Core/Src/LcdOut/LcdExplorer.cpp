@@ -83,6 +83,9 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
         case LcdOutState::DtcAddModalView:
             DrawScreenDtcAddModal();
         break;
+        case LcdOutState::VehicleInfoView:
+            DrawScreenVehicleInfo();
+        break;
 		case LcdOutState::MenuView:
 		break;
 		case LcdOutState::PassOut:
@@ -198,6 +201,8 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                     if (_keyController) _keyController->SetNumericMode(true);
                     _lcdStateMachine->SetState(LcdOutState::PidEditModalView);
                 }
+            } else if (key == Button::Abutton && _arbiter) {
+                _lcdStateMachine->SetState(LcdOutState::VehicleInfoView);
             } else if (key == Button::Bbutton && _arbiter) {
                 // Сохранение изменённой конфигурации из RAM во Flash W25Q128
                 lcdButton saveBtn = { 167, 307, 206, 233, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"SAVE FLASH [B]" };
@@ -349,6 +354,14 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
             }
         }
+        break;
+        case LcdOutState::VehicleInfoView: {
+            if (key == Button::Escape) {
+                lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
+                _ButtonDrawerAnimator.AnimateButton(backBtn);
+                _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+            }
+        } 
         break;
         case LcdOutState::DtcAddModalView:
             if (key == Button::AsteriskButton) {
@@ -1141,6 +1154,85 @@ void LcdExplorer::DrawScreenDtcAddModal() {
 
     snprintf(preview, sizeof(preview), "Code:  %c %c %c %c %c", kSysChars[_dtcSysIndex & 0x03], d0, d1, d2, d3);
     _ButtonDrawerAnimator.DrawDtcAddModal(preview, kSysHints[_dtcSysIndex & 0x03]);
+}
+
+void LcdExplorer::DrawScreenVehicleInfo() {
+    // 1. Шапка 28px
+    _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
+
+    uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
+    _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString((char*)"SERVICE 09 - VEHICLE INFO", UI_COLOR_ACCENT_CYAN);
+
+    const ArbiterService09Data s09 = _arbiter ? _arbiter->GetService09Data() : ArbiterService09Data{};
+    uint8_t activeCnt = (s09.hasVin ? 1 : 0) +
+                        (s09.hasCalid ? 1 : 0) +
+                        (s09.hasCvn ? 1 : 0) +
+                        (s09.hasEcuName ? 1 : 0);
+
+    char cntBuf[16];
+    snprintf(cntBuf, sizeof(cntBuf), "%u / 4 PID", activeCnt);
+    _lcdGraphics.SetCursor(ST7789_WIDTH - 72, 6);
+    _lcdGraphics.WriteString(cntBuf, UI_COLOR_ACCENT_GREEN);
+
+    // Хелпер для копирования фиксированной ASCII-строки с обрезкой пробелов справа
+    auto copyTrimmedAscii = [](const uint8_t* src, uint8_t len, char* dst, size_t dstSize) {
+        size_t copyLen = (len < dstSize - 1) ? len : (dstSize - 1);
+        memcpy(dst, src, copyLen);
+        dst[copyLen] = '\0';
+        for (int i = static_cast<int>(copyLen) - 1; i >= 0; --i) {
+            if (dst[i] == ' ' || dst[i] == '\0') dst[i] = '\0';
+            else break;
+        }
+    };
+
+    char val02[24] = "N/A";
+    char val04[24] = "N/A";
+    char val06[24] = "N/A";
+    char val0A[24] = "N/A";
+
+    if (s09.hasVin)     copyTrimmedAscii(s09.vin, 17, val02, sizeof(val02));
+    if (s09.hasCalid)   copyTrimmedAscii(s09.calid, 16, val04, sizeof(val04));
+    if (s09.hasCvn)     snprintf(val06, sizeof(val06), "%02X %02X %02X %02X", s09.cvn[0], s09.cvn[1], s09.cvn[2], s09.cvn[3]);
+    if (s09.hasEcuName) copyTrimmedAscii(s09.ecuName, 20, val0A, sizeof(val0A));
+
+    struct RowMeta {
+        const char* tag;
+        const char* value;
+        bool        active;
+    };
+
+    const RowMeta rows[4] = {
+        { "[02] VIN:",   val02, s09.hasVin },
+        { "[04] CALID:", val04, s09.hasCalid },
+        { "[06] CVN:",   val06, s09.hasCvn },
+        { "[0A] ECU:",   val0A, s09.hasEcuName }
+    };
+
+    // 2. Четыре карточки параметров в рабочей области (Y = 33..195, шаг 41px, высота 37px)
+    for (uint8_t i = 0; i < 4; ++i) {
+        uint16_t y = 33 + i * 41;
+        _lcdGraphics.FillRectangle(8, y, ST7789_WIDTH - 16, 37, UI_COLOR_BG_PANEL);
+        _lcdGraphics.DrawRectangle(8, y, ST7789_WIDTH - 9, y + 36, UI_COLOR_BORDER);
+
+        _lcdGraphics.SetCursor(14, y + 4);
+        _lcdGraphics.WriteString((char*)rows[i].tag, UI_COLOR_TEXT_MUTED);
+
+        _lcdGraphics.SetCursor(14, y + 19);
+        _lcdGraphics.WriteString((char*)rows[i].value, rows[i].active ? UI_COLOR_TEXT_MAIN : UI_COLOR_TEXT_MUTED);
+    }
+
+    _lcdGraphics.SetBackgroundColor(prevBg);
+
+    // 3. Подвал с кнопкой возврата BACK [#]
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+
+    lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
 }
 
 void LcdExplorer::SetConnectionFlag(ConnectionFlags flag, bool connected) {

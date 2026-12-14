@@ -27,6 +27,20 @@ struct ArbiterPidEntry {
     uint16_t       periodMs = 0;
 };
 
+struct ArbiterService09Data {
+    bool    hasVin     = false;
+    uint8_t vin[17]    = {0};
+
+    bool    hasCalid   = false;
+    uint8_t calid[16]  = {0};
+
+    bool    hasCvn     = false;
+    uint8_t cvn[4]     = {0};
+
+    bool    hasEcuName = false;
+    uint8_t ecuName[20]= {0};
+};
+
 class ObdIIProtocolArbiter {
 public:
     ObdIIProtocolArbiter() = default;
@@ -46,6 +60,7 @@ public:
     uint32_t GetActiveUid() const { return _activeUid; }
     uint8_t  GetActiveMakeCode() const { return _activeMakeCode; }
     const char* GetActiveModel() const { return _activeModel; }
+    const ArbiterService09Data& GetService09Data() const { return _s09; }
 
     uint8_t GetActiveEntriesCount() const { return _entriesCount; }
     const ArbiterPidEntry* GetActiveEntryByIndex(uint8_t idx) const {
@@ -62,13 +77,18 @@ public:
     bool UpdateActivePidRawValue(uint8_t idx, uint32_t newRawValue);
     bool SaveConfigToStorage(NoFsStorage& storage);
 
+    bool HasAnyService09Data() const {
+    return _s09.hasVin || _s09.hasCalid || _s09.hasCvn || _s09.hasEcuName;
+}
+
+
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
     uint8_t  _entriesCount = 0;
 
     uint16_t _dtcs[OBD_ARBITER_MAX_DTCS] = {0};
     uint8_t  _dtcCount = 0;
-
+    ArbiterService09Data _s09{};
     uint32_t _activeUid = 0;
     uint8_t  _activeMakeCode = 0;
     char     _activeModel[CAR_MODEL_NAME_SIZE + 1] = {0};
@@ -82,5 +102,7 @@ private:
     void SetPidEntry(uint8_t service, uint8_t pid, uint8_t dataLen, PidDynamicMode mode,
                      uint32_t minVal, uint32_t maxVal, uint16_t periodMs);
     const ArbiterPidEntry* FindPid(uint8_t service, uint8_t pid) const;
+    uint32_t GetService09SupportedMask(uint8_t basePid) const;
+    uint8_t  ProcessService09Request(uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const;
     uint32_t ComputeInterpolatedValue(const ArbiterPidEntry& entry, uint32_t elapsedMs) const;
 };

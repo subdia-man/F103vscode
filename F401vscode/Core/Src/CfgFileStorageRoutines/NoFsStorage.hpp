@@ -117,7 +117,6 @@ public:
 	uint8_t GetCarNameBySlotIndex(uint8_t idx);
 	void GetCarModelNameBySlotIndex(uint8_t idx, char* buf);
 
-
 private:
 	StorageUpdatedCallback _onStorageUpdatedCb;
 	w25qxx_t GetDeviceInfo();

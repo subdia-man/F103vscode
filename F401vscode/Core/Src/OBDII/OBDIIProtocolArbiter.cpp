@@ -17,6 +17,7 @@ void ObdIIProtocolArbiter::ClearAllPids() {
         _entries[i] = ArbiterPidEntry{};
     }
     ClearAllDtcs();
+    _s09 = ArbiterService09Data{};
     _entriesCount = 0;
 }
 
@@ -237,6 +238,39 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
         }
     }
 
+    // Читаем опциональный хвостовой блок Service 09 (Vehicle Information):
+    // [0x09, Count, ...[PID_BE(2Б), Len(1Б), Data(Len Б)]...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x09) {
+        uint8_t s09Count = binBuf[offset + 1];
+        offset += 2;
+
+        for (uint8_t i = 0; i < s09Count; ++i) {
+            if (offset + 3 > fileSize) break;
+
+            uint16_t pidNum = (static_cast<uint16_t>(binBuf[offset]) << 8) | binBuf[offset + 1];
+            uint8_t  len    = binBuf[offset + 2];
+            offset += 3;
+
+            if (offset + len > fileSize) break;
+
+            if (pidNum == 0x02 && len == 17) {
+                memcpy(_s09.vin, &binBuf[offset], 17);
+                _s09.hasVin = true;
+            } else if (pidNum == 0x04 && len == 16) {
+                memcpy(_s09.calid, &binBuf[offset], 16);
+                _s09.hasCalid = true;
+            } else if (pidNum == 0x06 && len == 4) {
+                memcpy(_s09.cvn, &binBuf[offset], 4);
+                _s09.hasCvn = true;
+            } else if (pidNum == 0x0A && len == 20) {
+                memcpy(_s09.ecuName, &binBuf[offset], 20);
+                _s09.hasEcuName = true;
+            }
+
+            offset += len;
+        }
+    }
+
     return true;
 }
 
@@ -310,6 +344,39 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
             offset += 2;
         }
     }
+
+    uint8_t s09Count = (_s09.hasVin ? 1 : 0) +
+                       (_s09.hasCalid ? 1 : 0) +
+                       (_s09.hasCvn ? 1 : 0) +
+                       (_s09.hasEcuName ? 1 : 0);
+
+    if (s09Count > 0) {
+        uint16_t s09Bytes = 2 +
+            (_s09.hasVin ? (3 + 17) : 0) +
+            (_s09.hasCalid ? (3 + 16) : 0) +
+            (_s09.hasCvn ? (3 + 4) : 0) +
+            (_s09.hasEcuName ? (3 + 20) : 0);
+
+        if (offset + s09Bytes <= OBD_ARBITER_MAX_BIN_SIZE) {
+            binBuf[offset]     = 0x09;
+            binBuf[offset + 1] = s09Count;
+            offset += 2;
+
+            auto writeS09Item = [&](uint8_t pid, const uint8_t* data, uint8_t len) {
+                binBuf[offset]     = 0x00;
+                binBuf[offset + 1] = pid;
+                binBuf[offset + 2] = len;
+                memcpy(&binBuf[offset + 3], data, len);
+                offset += 3 + len;
+            };
+
+            if (_s09.hasVin)     writeS09Item(0x02, _s09.vin, 17);
+            if (_s09.hasCalid)   writeS09Item(0x04, _s09.calid, 16);
+            if (_s09.hasCvn)     writeS09Item(0x06, _s09.cvn, 4);
+            if (_s09.hasEcuName) writeS09Item(0x0A, _s09.ecuName, 20);
+        }
+    }
+
     uint32_t savedUid = _activeUid;
     storage.DeleteRecord(savedUid);
     if (storage.StartNewCfgRecord(savedUid, offset) != RES_OK) return false;
@@ -363,6 +430,11 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
         outPayload[0] = 0x44;
         return 1;
     }
+    // Service 0x09: Запрос информации об автомобиле (VIN, CALID, CVN, ECU Name)
+    if (service == 0x09) {
+        return ProcessService09Request(pid, outPayload, maxOutSize);
+    }
+
     uint8_t responseService = service + 0x40;
     if (service == SHOW_CURRENT_DATA && (pid % 0x20 == 0)) {
         if (maxOutSize < 6) return 0;
@@ -387,6 +459,87 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
         outPayload[2 + i] = static_cast<uint8_t>((entry->value >> shift) & 0xFF);
     }
 return totalLen;
+}
+
+uint32_t ObdIIProtocolArbiter::GetService09SupportedMask(uint8_t basePid) const {
+    if (basePid != 0x00) {
+        return 0;
+    }
+
+    uint32_t mask = 0;
+    if (_s09.hasVin)     mask |= (1UL << (32 - 0x02));
+    if (_s09.hasCalid)   mask |= (1UL << (32 - 0x04));
+    if (_s09.hasCvn)     mask |= (1UL << (32 - 0x06));
+    if (_s09.hasEcuName) mask |= (1UL << (32 - 0x0A));
+    return mask;
+}
+
+uint8_t ObdIIProtocolArbiter::ProcessService09Request(uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const {
+    if (pid == 0x00) {
+        if (maxOutSize < 6) return 0;
+        uint32_t mask = GetService09SupportedMask(0x00);
+        if (mask == 0) return 0;
+
+        outPayload[0] = 0x49;
+        outPayload[1] = 0x00;
+        outPayload[2] = static_cast<uint8_t>((mask >> 24) & 0xFF);
+        outPayload[3] = static_cast<uint8_t>((mask >> 16) & 0xFF);
+        outPayload[4] = static_cast<uint8_t>((mask >> 8)  & 0xFF);
+        outPayload[5] = static_cast<uint8_t>(mask & 0xFF);
+        return 6;
+    }
+
+    const uint8_t* srcPtr = nullptr;
+    uint8_t dataLen = 0;
+
+    switch (pid) {
+        case 0x02:
+            if (_s09.hasVin) {
+                srcPtr = _s09.vin;
+                dataLen = 17;
+            }
+            break;
+
+        case 0x04:
+            if (_s09.hasCalid) {
+                srcPtr = _s09.calid;
+                dataLen = 16;
+            }
+            break;
+
+        case 0x06:
+            if (_s09.hasCvn) {
+                srcPtr = _s09.cvn;
+                dataLen = 4;
+            }
+            break;
+
+        case 0x0A:
+            if (_s09.hasEcuName) {
+                srcPtr = _s09.ecuName;
+                dataLen = 20;
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    if (srcPtr == nullptr || dataLen == 0) {
+        return 0;
+    }
+
+    // Формат ответа SAE J1979 Service 09: [0x49, PID, MessageCount(0x01), ...Data...]
+    uint8_t totalLen = 3 + dataLen;
+    if (maxOutSize < totalLen) {
+        return 0;
+    }
+
+    outPayload[0] = 0x49;
+    outPayload[1] = pid;
+    outPayload[2] = 0x01;
+    memcpy(&outPayload[3], srcPtr, dataLen);
+    return totalLen;
 }
 
 void ObdIIProtocolArbiter::SetDynamicEnabled(bool enabled) {
