@@ -215,19 +215,70 @@ void Elm327BleRespondent::HandleObdHexCommand(const char* cmd) {
         return;
     }
 
-    // Формируем ASCII-строку ответа (с заголовком 7E8, если включён ATH1, и с пробелами, если ATS1)
-    char respStr[128] = {0};
-    uint8_t pos = 0;
+    // Формируем ASCII-строку ответа (Single Frame или многокадровый ISO-TP для ATH0/ATH1)
+    char respStr[192] = {0};
+    uint16_t pos = 0;
 
-    if (_headersEnabled) {
-        pos += snprintf(respStr + pos, sizeof(respStr) - pos, _spacesEnabled ? "7E8 %02X " : "7E8%02X", payloadLen);
-    }
+    if (payloadLen <= 7) {
+        if (_headersEnabled) {
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos, _spacesEnabled ? "7E8 %02X " : "7E8%02X", payloadLen);
+        }
+        for (uint8_t i = 0; i < payloadLen && pos < sizeof(respStr) - 4; ++i) {
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                            (_spacesEnabled && i + 1 < payloadLen) ? "%02X " : "%02X", payload[i]);
+        }
+    } else {
+        if (!_headersEnabled) {
+            // Формат ATH0: строка длины (3 HEX-символа) + строки "0: ...", "1: ...", "2: ..."
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos, "%03X\r", payloadLen);
 
-    for (uint8_t i = 0; i < payloadLen && pos < sizeof(respStr) - 4; ++i) {
-        if (_spacesEnabled && i + 1 < payloadLen) {
-            pos += snprintf(respStr + pos, sizeof(respStr) - pos, "%02X ", payload[i]);
+            // Кадр 0: первые 6 байт
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos, _spacesEnabled ? "0: " : "0:");
+            for (uint8_t i = 0; i < 6 && i < payloadLen; ++i) {
+                pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                                (_spacesEnabled && i + 1 < 6) ? "%02X " : "%02X", payload[i]);
+            }
+
+            // Кадры 1, 2, ...: по 7 байт
+            uint8_t offset = 6;
+            uint8_t frameIdx = 1;
+            while (offset < payloadLen && pos < sizeof(respStr) - 32) {
+                pos += snprintf(respStr + pos, sizeof(respStr) - pos, _spacesEnabled ? "\r%X: " : "\r%X:", frameIdx & 0x0F);
+                uint8_t chunk = (payloadLen - offset > 7) ? 7 : (payloadLen - offset);
+                for (uint8_t i = 0; i < chunk; ++i) {
+                    pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                                    (_spacesEnabled && i + 1 < chunk) ? "%02X " : "%02X", payload[offset + i]);
+                }
+                offset += chunk;
+                frameIdx++;
+            }
         } else {
-            pos += snprintf(respStr + pos, sizeof(respStr) - pos, "%02X", payload[i]);
+            // Формат ATH1: настоящие 8-байтовые CAN ISO-TP кадры (7E8 10 LL ... / 7E8 21 ... / 7E8 22 ...)
+            uint8_t pciHi = static_cast<uint8_t>(0x10 | ((payloadLen >> 8) & 0x0F));
+            uint8_t pciLo = static_cast<uint8_t>(payloadLen & 0xFF);
+            pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                            _spacesEnabled ? "7E8 %02X %02X " : "7E8%02X%02X", pciHi, pciLo);
+
+            for (uint8_t i = 0; i < 6 && i < payloadLen; ++i) {
+                pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                                (_spacesEnabled && i + 1 < 6) ? "%02X " : "%02X", payload[i]);
+            }
+
+            uint8_t offset = 6;
+            uint8_t seq = 1;
+            while (offset < payloadLen && pos < sizeof(respStr) - 32) {
+                uint8_t cfPci = static_cast<uint8_t>(0x20 | (seq & 0x0F));
+                pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                                _spacesEnabled ? "\r7E8 %02X " : "\r7E8%02X", cfPci);
+
+                uint8_t chunk = (payloadLen - offset > 7) ? 7 : (payloadLen - offset);
+                for (uint8_t i = 0; i < chunk; ++i) {
+                    pos += snprintf(respStr + pos, sizeof(respStr) - pos,
+                                    (_spacesEnabled && i + 1 < chunk) ? "%02X " : "%02X", payload[offset + i]);
+                }
+                offset += chunk;
+                seq++;
+            }
         }
     }
 
