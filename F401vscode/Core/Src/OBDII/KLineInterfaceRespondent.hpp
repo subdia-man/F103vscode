@@ -72,4 +72,5 @@ private:
     void HandleKwpStopCommunication();
     void HandleObdDiagnosticRequest(uint8_t service, uint8_t pid);
     void SetMode(KLineProtocolMode newMode);
+    void HandleObdDiagnosticRequest(uint8_t service, uint8_t pid, uint8_t subParam = 0x00);
 };

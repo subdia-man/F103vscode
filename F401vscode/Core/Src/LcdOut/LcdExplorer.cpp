@@ -86,6 +86,9 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
         case LcdOutState::VehicleInfoView:
             DrawScreenVehicleInfo();
         break;
+        case LcdOutState::FreezeFrameView:
+            DrawScreenFreezeFrame();
+        break;
 		case LcdOutState::MenuView:
 		break;
 		case LcdOutState::PassOut:
@@ -219,6 +222,11 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 _selectedDtcIndex = 0;
                 _dtcScrollOffset = 0;
                 _lcdStateMachine->SetState(LcdOutState::DtcListView);
+            } else if (key == Button::Zero && _arbiter) {
+                _selectedFfIndex = 0;
+                _ffScrollOffset = 0;
+                _ffReturnState = LcdOutState::SlotDetailsView;
+                _lcdStateMachine->SetState(LcdOutState::FreezeFrameView);
             } else if (key == Button::Escape) {
                 lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
@@ -352,6 +360,11 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 lcdButton backBtn = { 8, 102, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
                 _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+            } else if (key == Button::Enter && _arbiter && dtcCount > 0) {
+                _selectedFfIndex = 0;
+                _ffScrollOffset = 0;
+                _ffReturnState = LcdOutState::DtcListView;
+                _lcdStateMachine->SetState(LcdOutState::FreezeFrameView); 
             }
         }
         break;
@@ -423,6 +436,21 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 }
             }
         break;
+        case LcdOutState::FreezeFrameView: {
+            uint8_t ffCount = (_arbiter && _arbiter->HasFreezeFrameData()) ? _arbiter->GetFreezeFrameData().entriesCount : 0;
+
+            if (key == Button::ArrowUp && ffCount > 0) {
+                _selectedFfIndex = (_selectedFfIndex > 0) ? (_selectedFfIndex - 1) : (ffCount - 1);
+                RenderVisibleFreezeFrameCards();
+            } else if (key == Button::ArrowDown && ffCount > 0) {
+                _selectedFfIndex = (_selectedFfIndex + 1 < ffCount) ? (_selectedFfIndex + 1) : 0;
+                RenderVisibleFreezeFrameCards();
+            } else if (key == Button::Escape || key == Button::Enter) {
+                lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO PIDs [#]" };
+                _ButtonDrawerAnimator.AnimateButton(backBtn);
+                _lcdStateMachine->SetState(_ffReturnState);
+            }
+        } break;
         default:
             break;
     }
@@ -1250,3 +1278,76 @@ void LcdExplorer::OnUsbConnectionChanged(bool isConnected) {
 	SetConnectionFlag(CONN_USB, isConnected);
 }
 
+void LcdExplorer::DrawScreenFreezeFrame() {
+    _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
+
+    uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
+    _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString((char*)"SERVICE 02 - FREEZE FRAME", UI_COLOR_ACCENT_CYAN);
+
+    if (_arbiter && _arbiter->HasFreezeFrameData() && _arbiter->GetFreezeFrameData().triggerDtc != 0) {
+        char dtcStr[8];
+        const char* unusedDesc = "";
+        FormatDtcCode(_arbiter->GetFreezeFrameData().triggerDtc, dtcStr, unusedDesc);
+
+        char badge[16];
+        snprintf(badge, sizeof(badge), "[%s]", dtcStr);
+        _lcdGraphics.SetCursor(ST7789_WIDTH - 64, 6);
+        _lcdGraphics.WriteString(badge, UI_COLOR_ACCENT_RED);
+    } else {
+        _lcdGraphics.SetCursor(ST7789_WIDTH - 56, 6);
+        _lcdGraphics.WriteString((char*)"EMPTY", UI_COLOR_TEXT_MUTED);
+    }
+
+    _lcdGraphics.SetBackgroundColor(prevBg);
+
+    RenderVisibleFreezeFrameCards();
+
+    // Подвал с кнопкой возврата
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+
+    lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO PIDs [#]" };
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+}
+
+void LcdExplorer::RenderVisibleFreezeFrameCards() {
+    _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
+
+    if (!_arbiter || !_arbiter->HasFreezeFrameData() || _arbiter->GetFreezeFrameData().entriesCount == 0) {
+        _lcdGraphics.SetTextPosition(Sixth, 11);
+        _lcdGraphics.WriteString((char*)"No Freeze Frame data", UI_COLOR_TEXT_MUTED);
+        return;
+    }
+
+    const ArbiterFreezeFrameData& ff = _arbiter->GetFreezeFrameData();
+    uint8_t count = ff.entriesCount;
+
+    if (_selectedFfIndex >= count) _selectedFfIndex = count - 1;
+    if (_selectedFfIndex < _ffScrollOffset) {
+        _ffScrollOffset = _selectedFfIndex;
+    } else if (_selectedFfIndex >= _ffScrollOffset + 5) {
+        _ffScrollOffset = _selectedFfIndex - 4;
+    }
+
+    uint8_t visibleCount = ((count - _ffScrollOffset) > 5) ? 5 : (count - _ffScrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realIdx = _ffScrollOffset + i;
+        const ArbiterFreezeFrameEntry& entry = ff.entries[realIdx];
+
+        const char* pidName = "FF PID";
+        char valBuf[20];
+        FormatPidHumanReadable(entry.pid, entry.value, entry.dataLen, pidName, valBuf, sizeof(valBuf));
+
+        _ButtonDrawerAnimator.DrawPidDetailCard(
+            i,
+            entry.pid,
+            pidName,
+            valBuf,
+            (realIdx == _selectedFfIndex)
+        );
+    }
+}

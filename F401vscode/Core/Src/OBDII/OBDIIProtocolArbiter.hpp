@@ -7,6 +7,7 @@
 
 #define OBD_ARBITER_MAX_ACTIVE_PIDS 64
 #define OBD_ARBITER_MAX_DTCS        16
+#define OBD_ARBITER_MAX_FF_PIDS     24
 #define OBD_ARBITER_MAX_BIN_SIZE    1024
 
 enum class PidDynamicMode : uint8_t {
@@ -41,6 +42,19 @@ struct ArbiterService09Data {
     uint8_t ecuName[20]= {0};
 };
 
+struct ArbiterFreezeFrameEntry {
+    uint8_t  pid     = 0;
+    uint8_t  dataLen = 1;
+    uint32_t value   = 0;
+};
+
+struct ArbiterFreezeFrameData {
+    bool                    hasData    = false;
+    uint16_t                triggerDtc = 0x0000; // PID 0x02 внутри Freeze Frame
+    ArbiterFreezeFrameEntry entries[OBD_ARBITER_MAX_FF_PIDS];
+    uint8_t                 entriesCount = 0;
+};
+
 class ObdIIProtocolArbiter {
 public:
     ObdIIProtocolArbiter() = default;
@@ -54,7 +68,7 @@ public:
     bool HasDynamicPids() const;
 
     // Увеличен буфер ответа: до 34 байт (для 16 ошибок DTC в Service 0x03)
-    uint8_t ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize);
+    uint8_t ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize, uint8_t subParam = 0x00);
     uint32_t GetSupportedPidsMask(uint8_t service, uint8_t basePid) const;
 
     uint32_t GetActiveUid() const { return _activeUid; }
@@ -78,9 +92,11 @@ public:
     bool SaveConfigToStorage(NoFsStorage& storage);
 
     bool HasAnyService09Data() const {
-    return _s09.hasVin || _s09.hasCalid || _s09.hasCvn || _s09.hasEcuName;
-}
-
+    return _s09.hasVin || _s09.hasCalid || _s09.hasCvn || _s09.hasEcuName;}
+    // Методы работы со стоп-кадром (Service 0x02 - Freeze Frame)
+    bool HasFreezeFrameData() const { return _ff.hasData; }
+    const ArbiterFreezeFrameData& GetFreezeFrameData() const { return _ff; }
+    void ClearFreezeFrame();
 
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
@@ -96,6 +112,7 @@ private:
     bool     _dynamicEnabled = true;
     uint32_t _dynamicStartTick = 0;
     uint32_t _dynamicPauseTick = 0;
+    ArbiterFreezeFrameData _ff{};
 
     void ClearAllPids();
     void SyncMilIndicatorWithDtcs();
@@ -105,4 +122,6 @@ private:
     uint32_t GetService09SupportedMask(uint8_t basePid) const;
     uint8_t  ProcessService09Request(uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) const;
     uint32_t ComputeInterpolatedValue(const ArbiterPidEntry& entry, uint32_t elapsedMs) const;
+    uint32_t GetFreezeFrameSupportedMask(uint8_t basePid) const;
+    uint8_t  ProcessService02Request(uint8_t pid, uint8_t frameNum, uint8_t* outPayload, uint8_t maxOutSize) const;
 };

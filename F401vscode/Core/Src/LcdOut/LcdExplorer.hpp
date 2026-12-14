@@ -75,6 +75,9 @@ class LcdExplorer {
 	uint8_t _dtcSysIndex = 0;       // 0='P', 1='C', 2='B', 3='U'
 	char    _dtcDigits[5] = {0};    // До 4 HEX-символов после буквы (например "0300")
 	uint8_t _dtcDigitsLen = 0;
+	uint8_t _selectedFfIndex = 0;
+	uint8_t _ffScrollOffset = 0;
+	LcdOutState _ffReturnState = LcdOutState::SlotDetailsView;
 
 	ST7789vLcdDriver _lcdDriver;
 
@@ -133,6 +136,10 @@ private:
 	void FormatDtcCode(uint16_t word, char* outCodeBuf, const char*& outDesc);
 	uint16_t EncodeDtcInput() const;
 	void DrawScreenVehicleInfo();
+
+	//Service 02 view freeze frame
+	void DrawScreenFreezeFrame();
+	void RenderVisibleFreezeFrameCards();
 };
 
 #endif

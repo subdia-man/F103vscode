@@ -17,6 +17,7 @@ void ObdIIProtocolArbiter::ClearAllPids() {
         _entries[i] = ArbiterPidEntry{};
     }
     ClearAllDtcs();
+    ClearFreezeFrame();
     _s09 = ArbiterService09Data{};
     _entriesCount = 0;
 }
@@ -271,6 +272,40 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
         }
     }
 
+    // Читаем опциональный хвостовой блок Service 02 (Freeze Frame):
+    // [0x02, Count, ...[PID_BE(2Б), Len(1Б), Value(Len Б BE)]...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x02) {
+        uint8_t ffCount = binBuf[offset + 1];
+        offset += 2;
+
+        for (uint8_t i = 0; i < ffCount; ++i) {
+            if (offset + 3 > fileSize) break;
+
+            uint16_t pidNum = (static_cast<uint16_t>(binBuf[offset]) << 8) | binBuf[offset + 1];
+            uint8_t  len    = binBuf[offset + 2];
+            offset += 3;
+
+            if (offset + len > fileSize || len < 1 || len > 4) break;
+
+            uint32_t val = 0;
+            for (uint8_t b = 0; b < len; ++b) {
+                val = (val << 8) | binBuf[offset + b];
+            }
+            offset += len;
+
+            if (pidNum == 0x02 && len == 2) {
+                _ff.triggerDtc = static_cast<uint16_t>(val & 0xFFFF);
+                _ff.hasData = true;
+            } else if (pidNum <= 0xFF && _ff.entriesCount < OBD_ARBITER_MAX_FF_PIDS) {
+                _ff.entries[_ff.entriesCount].pid     = static_cast<uint8_t>(pidNum);
+                _ff.entries[_ff.entriesCount].dataLen = len;
+                _ff.entries[_ff.entriesCount].value   = val;
+                _ff.entriesCount++;
+                _ff.hasData = true;
+            }
+        }
+    }
+
     return true;
 }
 
@@ -377,6 +412,41 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
         }
     }
 
+    if (_ff.hasData && (_ff.triggerDtc != 0 || _ff.entriesCount > 0)) {
+        uint8_t ffTotalCount = 1 + _ff.entriesCount; // PID 0x02 (DTC) + сохранённые PID
+        uint16_t ffBytes = 2 + 5; // [0x02, Count] + [0x00, 0x02, 0x02, DTC_Hi, DTC_Lo]
+        for (uint8_t i = 0; i < _ff.entriesCount; ++i) {
+            ffBytes += 3 + _ff.entries[i].dataLen;
+        }
+
+        if (offset + ffBytes <= OBD_ARBITER_MAX_BIN_SIZE) {
+            binBuf[offset]     = 0x02;
+            binBuf[offset + 1] = ffTotalCount;
+            offset += 2;
+
+            // Записываем PID 0x0002 (код DTC стоп-кадра)
+            binBuf[offset]     = 0x00;
+            binBuf[offset + 1] = 0x02;
+            binBuf[offset + 2] = 0x02;
+            binBuf[offset + 3] = static_cast<uint8_t>((_ff.triggerDtc >> 8) & 0xFF);
+            binBuf[offset + 4] = static_cast<uint8_t>(_ff.triggerDtc & 0xFF);
+            offset += 5;
+
+            // Записываем остальные замороженные PID
+            for (uint8_t i = 0; i < _ff.entriesCount; ++i) {
+                uint8_t len = _ff.entries[i].dataLen;
+                binBuf[offset]     = 0x00;
+                binBuf[offset + 1] = _ff.entries[i].pid;
+                binBuf[offset + 2] = len;
+                for (uint8_t b = 0; b < len; ++b) {
+                    uint8_t shift = (len - 1 - b) * 8;
+                    binBuf[offset + 3 + b] = static_cast<uint8_t>((_ff.entries[i].value >> shift) & 0xFF);
+                }
+                offset += 3 + len;
+            }
+        }
+    }
+
     uint32_t savedUid = _activeUid;
     storage.DeleteRecord(savedUid);
     if (storage.StartNewCfgRecord(savedUid, offset) != RES_OK) return false;
@@ -408,9 +478,13 @@ uint32_t ObdIIProtocolArbiter::GetSupportedPidsMask(uint8_t service, uint8_t bas
     return mask;
 }
 
-uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize) {
+uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8_t* outPayload, uint8_t maxOutSize, uint8_t subParam) {
     if (!outPayload || maxOutSize < 3) return 0;
     if (!outPayload || maxOutSize < 1) return 0;
+    // Service 0x02: Запрос данных стоп-кадра (Freeze Frame Data)
+    if (service == 0x02) {
+        return ProcessService02Request(pid, subParam, outPayload, maxOutSize);
+    }
     // Service 0x03: Запрос сохранённых кодов неисправностей (DTC)
     if (service == 0x03) {
         uint8_t totalLen = 2 + (_dtcCount * 2);
@@ -599,4 +673,97 @@ void ObdIIProtocolArbiter::ClearAllDtcs() {
     memset(_dtcs, 0, sizeof(_dtcs));
     _dtcCount = 0;
     SyncMilIndicatorWithDtcs();
+    ClearFreezeFrame();
+}
+
+void ObdIIProtocolArbiter::ClearFreezeFrame() {
+    _ff = ArbiterFreezeFrameData{};
+}
+
+uint32_t ObdIIProtocolArbiter::GetFreezeFrameSupportedMask(uint8_t basePid) const {
+    if (!_ff.hasData) return 0;
+
+    uint32_t mask = 0;
+    for (uint8_t bit = 0; bit < 32; ++bit) {
+        uint16_t checkPid = static_cast<uint16_t>(basePid) + 1 + bit;
+        bool supported = false;
+
+        if (checkPid == 0x02) {
+            supported = true; // PID 0x02 (DTC that caused freeze frame) всегда поддерживается при наличии стоп-кадра
+        } else if (checkPid <= 0xFF) {
+            if (bit == 31) {
+                for (uint8_t i = 0; i < _ff.entriesCount; ++i) {
+                    if (_ff.entries[i].pid > checkPid) {
+                        supported = true;
+                        break;
+                    }
+                }
+            } else {
+                for (uint8_t i = 0; i < _ff.entriesCount; ++i) {
+                    if (_ff.entries[i].pid == static_cast<uint8_t>(checkPid)) {
+                        supported = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (supported) {
+            mask |= (1UL << (31 - bit));
+        }
+    }
+    return mask;
+}
+
+uint8_t ObdIIProtocolArbiter::ProcessService02Request(uint8_t pid, uint8_t frameNum, uint8_t* outPayload, uint8_t maxOutSize) const {
+    // По стандарту SAE J1979 поддерживается Freeze Frame #0 (frameNum == 0x00)
+    if (!_ff.hasData || frameNum != 0x00) {
+        return 0;
+    }
+
+    // 1. Запрос маски поддерживаемых PID стоп-кадра: [0x42, basePid, 0x00, Mask(4Б)]
+    if (pid % 0x20 == 0) {
+        if (maxOutSize < 7) return 0;
+        uint32_t mask = GetFreezeFrameSupportedMask(pid);
+        if (pid > 0x00 && mask == 0) return 0;
+
+        outPayload[0] = 0x42;
+        outPayload[1] = pid;
+        outPayload[2] = 0x00; // Frame Number #0
+        outPayload[3] = static_cast<uint8_t>((mask >> 24) & 0xFF);
+        outPayload[4] = static_cast<uint8_t>((mask >> 16) & 0xFF);
+        outPayload[5] = static_cast<uint8_t>((mask >> 8)  & 0xFF);
+        outPayload[6] = static_cast<uint8_t>(mask & 0xFF);
+        return 7;
+    }
+
+    // 2. Запрос кода DTC, вызвавшего стоп-кадр (PID 0x02): [0x42, 0x02, 0x00, DTC_Hi, DTC_Lo]
+    if (pid == 0x02) {
+        if (maxOutSize < 5) return 0;
+        outPayload[0] = 0x42;
+        outPayload[1] = 0x02;
+        outPayload[2] = 0x00;
+        outPayload[3] = static_cast<uint8_t>((_ff.triggerDtc >> 8) & 0xFF);
+        outPayload[4] = static_cast<uint8_t>(_ff.triggerDtc & 0xFF);
+        return 5;
+    }
+
+    // 3. Запрос замороженного значения конкретного PID: [0x42, PID, 0x00, ...Data...]
+    for (uint8_t i = 0; i < _ff.entriesCount; ++i) {
+        if (_ff.entries[i].pid == pid) {
+            uint8_t totalLen = 3 + _ff.entries[i].dataLen;
+            if (maxOutSize < totalLen) return 0;
+
+            outPayload[0] = 0x42;
+            outPayload[1] = pid;
+            outPayload[2] = 0x00; // Frame Number #0
+            for (uint8_t b = 0; b < _ff.entries[i].dataLen; ++b) {
+                uint8_t shift = (_ff.entries[i].dataLen - 1 - b) * 8;
+                outPayload[3 + b] = static_cast<uint8_t>((_ff.entries[i].value >> shift) & 0xFF);
+            }
+            return totalLen;
+        }
+    }
+
+    return 0;
 }

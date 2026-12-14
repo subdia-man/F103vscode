@@ -205,11 +205,13 @@ void Elm327BleRespondent::HandleObdHexCommand(const char* cmd) {
         return;
     }
 
-    uint8_t service = reqBytes[0];
-    uint8_t pid     = reqBytes[1];
+    uint8_t service  = reqBytes[0];
+    uint8_t pid      = reqBytes[1];
+    uint8_t subParam = (reqLen >= 3) ? reqBytes[2] : 0x00;
 
     uint8_t payload[40] = {0};
-    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload));
+    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload), subParam);
+
     if (payloadLen == 0) {
         SendElmPrompt("NO DATA");
         return;

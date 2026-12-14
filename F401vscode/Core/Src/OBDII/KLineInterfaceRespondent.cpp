@@ -181,10 +181,10 @@ void KLineInterfaceRespondent::ProcessCompletedFrame(const uint8_t* frame, uint8
 
     // Стандартный диагностический запрос OBD-II (например, [0xC2, 0x33, 0xF1, 0x01, 0x0C, CS] или [0x68, 0x6A, 0xF1, 0x01, 0x0C, CS])
     if (len >= 6) {
-        uint8_t service = frame[3];
-        uint8_t pid     = frame[4];
+        uint8_t service  = frame[3];
+        uint8_t pid      = frame[4];
+        uint8_t subParam = (len >= 7) ? frame[5] : 0x00;
 
-        // Если сканер прислал запрос без предварительного StartCommunication — автоактивируем подходящий режим
         if (!IsConnected()) {
             if (fmt == 0x68) {
                 SetMode(KLineProtocolMode::ConnectedIso9141);
@@ -192,8 +192,7 @@ void KLineInterfaceRespondent::ProcessCompletedFrame(const uint8_t* frame, uint8
                 SetMode(KLineProtocolMode::ConnectedKwp2000);
             }
         }
-
-        HandleObdDiagnosticRequest(service, pid);
+        HandleObdDiagnosticRequest(service, pid, subParam);
     }
 }
 
@@ -221,11 +220,11 @@ void KLineInterfaceRespondent::HandleKwpStopCommunication() {
     SetMode(KLineProtocolMode::Disconnected);
 }
 
-void KLineInterfaceRespondent::HandleObdDiagnosticRequest(uint8_t service, uint8_t pid) {
+void KLineInterfaceRespondent::HandleObdDiagnosticRequest(uint8_t service, uint8_t pid, uint8_t subParam) {
     if (!_arbiter) return;
 
     uint8_t payload[40] = {0};
-    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload));
+    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, payload, sizeof(payload), subParam);
     if (payloadLen == 0) {
         return;
     }

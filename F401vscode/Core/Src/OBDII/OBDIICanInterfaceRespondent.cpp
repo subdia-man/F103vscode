@@ -26,12 +26,13 @@ uint8_t* OBDIICanInterfaceRespondent::RecognizeRequestAndGetResponse(uint8_t* da
     }
 
     // Обычный Single Frame (pciType == 0x00)
-    uint8_t sfLen   = data[0] & 0x0F;
-    uint8_t service = data[1];
-    uint8_t pid     = (sfLen >= 2 && size >= 3) ? data[2] : 0x00;
+    uint8_t sfLen    = data[0] & 0x0F;
+    uint8_t service  = data[1];
+    uint8_t pid      = (sfLen >= 2 && size >= 3) ? data[2] : 0x00;
+    uint8_t subParam = (sfLen >= 3 && size >= 4) ? data[3] : 0x00;
 
     _multiInProgress = false;
-    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, _multiPayload, CAN_ISOTP_MAX_PAYLOAD);
+    uint8_t payloadLen = _arbiter->ProcessRequest(service, pid, _multiPayload, CAN_ISOTP_MAX_PAYLOAD, subParam);
 
     if (payloadLen == 0) {
         return _responseMsgBuffer;

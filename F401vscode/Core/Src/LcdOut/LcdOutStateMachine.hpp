@@ -11,6 +11,7 @@ enum LcdOutState {
 	DtcListView,
 	DtcAddModalView,
 	VehicleInfoView,
+	FreezeFrameView,
 	MenuView,
 	PassOut,
 };
