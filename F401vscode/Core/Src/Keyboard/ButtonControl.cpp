@@ -98,6 +98,8 @@ Button ButtonControl::Filter() {
         case Button::Five:
         case Button::AsteriskButton: _lastPressed = Button::Enter;      break;
         case Button::SharpButton:    _lastPressed = Button::Escape;     break;
+        case Button::Zero:           _lastPressed = Button::Zero;       break; // Просмотр Freeze Frame (Service 02)
+        case Button::Abutton:        _lastPressed = Button::Abutton;    break; // Просмотр Vehicle Info (Service 09)
         case Button::Bbutton:        _lastPressed = Button::Bbutton;    break; // Сохранение во Flash
         case Button::Cbutton:        _lastPressed = Button::Cbutton;    break; // Пауза / Старт динамики
         case Button::Dbutton:        _lastPressed = Button::Dbutton;    break; // Переход к ошибкам DTC
