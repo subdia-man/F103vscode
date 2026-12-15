@@ -18,6 +18,7 @@ void ObdIIProtocolArbiter::ClearAllPids() {
     }
     ClearAllDtcs();
     ClearFreezeFrame();
+    ClearService05();
     _s09 = ArbiterService09Data{};
     _entriesCount = 0;
 }
@@ -306,6 +307,29 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
         }
     }
 
+    // Читаем опциональный хвостовой блок Service 05 (O2 Sensor Monitoring):
+    // [0x05, Count, ...[SensorID(1Б), TID(1Б), RawVal(1Б)]...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x05) {
+        uint8_t s05Count = binBuf[offset + 1];
+        offset += 2;
+
+        for (uint8_t i = 0; i < s05Count; ++i) {
+            if (offset + 3 > fileSize) break;
+
+            uint8_t sensorId = binBuf[offset];
+            uint8_t tid      = binBuf[offset + 1];
+            uint8_t val      = binBuf[offset + 2];
+            offset += 3;
+
+            if (_s05Count < OBD_ARBITER_MAX_S05_ENTRIES) {
+                _s05Entries[_s05Count].sensorId = sensorId;
+                _s05Entries[_s05Count].tid      = tid;
+                _s05Entries[_s05Count].value    = val;
+                _s05Count++;
+            }
+        }
+    }
+
     return true;
 }
 
@@ -384,7 +408,7 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
                        (_s09.hasCalid ? 1 : 0) +
                        (_s09.hasCvn ? 1 : 0) +
                        (_s09.hasEcuName ? 1 : 0);
-
+    //Сохранение блока сервиса 09 во флэш
     if (s09Count > 0) {
         uint16_t s09Bytes = 2 +
             (_s09.hasVin ? (3 + 17) : 0) +
@@ -411,7 +435,7 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
             if (_s09.hasEcuName) writeS09Item(0x0A, _s09.ecuName, 20);
         }
     }
-
+    //Сохранение блока сервиса 02 во флэш
     if (_ff.hasData && (_ff.triggerDtc != 0 || _ff.entriesCount > 0)) {
         uint8_t ffTotalCount = 1 + _ff.entriesCount; // PID 0x02 (DTC) + сохранённые PID
         uint16_t ffBytes = 2 + 5; // [0x02, Count] + [0x00, 0x02, 0x02, DTC_Hi, DTC_Lo]
@@ -443,6 +467,23 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
                     binBuf[offset + 3 + b] = static_cast<uint8_t>((_ff.entries[i].value >> shift) & 0xFF);
                 }
                 offset += 3 + len;
+            }
+        }
+    }
+
+    //Сохранение блока сервиса 05 во флэш
+    if (_s05Count > 0) {
+        uint16_t s05Bytes = 2 + (_s05Count * 3);
+        if (offset + s05Bytes <= OBD_ARBITER_MAX_BIN_SIZE) {
+            binBuf[offset]     = 0x05;
+            binBuf[offset + 1] = _s05Count;
+            offset += 2;
+
+            for (uint8_t i = 0; i < _s05Count; ++i) {
+                binBuf[offset]     = _s05Entries[i].sensorId;
+                binBuf[offset + 1] = _s05Entries[i].tid;
+                binBuf[offset + 2] = _s05Entries[i].value;
+                offset += 3;
             }
         }
     }
@@ -503,6 +544,10 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
         ClearAllDtcs();
         outPayload[0] = 0x44;
         return 1;
+    }
+    // Service 0x05: Мониторинг датчиков кислорода (TID в pid, O2SensorID в subParam)
+    if (service == 0x05) {
+        return ProcessService05Request(pid, subParam, outPayload, maxOutSize);
     }
     // Service 0x09: Запрос информации об автомобиле (VIN, CALID, CVN, ECU Name)
     if (service == 0x09) {
@@ -680,6 +725,13 @@ void ObdIIProtocolArbiter::ClearFreezeFrame() {
     _ff = ArbiterFreezeFrameData{};
 }
 
+void ObdIIProtocolArbiter::ClearService05() {
+    for (uint8_t i = 0; i < OBD_ARBITER_MAX_S05_ENTRIES; ++i) {
+        _s05Entries[i] = ArbiterService05Entry{};
+    }
+    _s05Count = 0;
+}
+
 uint32_t ObdIIProtocolArbiter::GetFreezeFrameSupportedMask(uint8_t basePid) const {
     if (!_ff.hasData) return 0;
 
@@ -762,6 +814,79 @@ uint8_t ObdIIProtocolArbiter::ProcessService02Request(uint8_t pid, uint8_t frame
                 outPayload[3 + b] = static_cast<uint8_t>((_ff.entries[i].value >> shift) & 0xFF);
             }
             return totalLen;
+        }
+    }
+
+    return 0;
+}
+
+uint32_t ObdIIProtocolArbiter::GetService05SupportedMask(uint8_t sensorId, uint8_t baseTid) const {
+    if (_s05Count == 0) {
+        return 0;
+    }
+
+    uint32_t mask = 0;
+    for (uint8_t bit = 0; bit < 32; ++bit) {
+        uint16_t checkTid = static_cast<uint16_t>(baseTid) + 1 + bit;
+        bool supported = false;
+
+        if (checkTid <= 0xFF) {
+            if (bit == 31) {
+                for (uint8_t i = 0; i < _s05Count; ++i) {
+                    if (_s05Entries[i].sensorId == sensorId && _s05Entries[i].tid > checkTid) {
+                        supported = true;
+                        break;
+                    }
+                }
+            } else {
+                for (uint8_t i = 0; i < _s05Count; ++i) {
+                    if (_s05Entries[i].sensorId == sensorId &&
+                        _s05Entries[i].tid == static_cast<uint8_t>(checkTid)) {
+                        supported = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (supported) {
+            mask |= (1UL << (31 - bit));
+        }
+    }
+    return mask;
+}
+
+uint8_t ObdIIProtocolArbiter::ProcessService05Request(uint8_t tid, uint8_t sensorId, uint8_t* outPayload, uint8_t maxOutSize) const {
+    if (_s05Count == 0) {
+        return 0;
+    }
+
+    // Запрос битовой маски поддерживаемых TID для указанного датчика кислорода:
+    // [0x45, baseTid, sensorId, M0, M1, M2, M3] (7 байт)
+    if (tid % 0x20 == 0) {
+        if (maxOutSize < 7) return 0;
+        uint32_t mask = GetService05SupportedMask(sensorId, tid);
+        if (mask == 0) return 0;
+
+        outPayload[0] = 0x45;
+        outPayload[1] = tid;
+        outPayload[2] = sensorId;
+        outPayload[3] = static_cast<uint8_t>((mask >> 24) & 0xFF);
+        outPayload[4] = static_cast<uint8_t>((mask >> 16) & 0xFF);
+        outPayload[5] = static_cast<uint8_t>((mask >> 8)  & 0xFF);
+        outPayload[6] = static_cast<uint8_t>(mask & 0xFF);
+        return 7;
+    }
+
+    // Запрос конкретного параметра TID для sensorId: [0x45, tid, sensorId, value] (4 байта)
+    for (uint8_t i = 0; i < _s05Count; ++i) {
+        if (_s05Entries[i].sensorId == sensorId && _s05Entries[i].tid == tid) {
+            if (maxOutSize < 4) return 0;
+            outPayload[0] = 0x45;
+            outPayload[1] = tid;
+            outPayload[2] = sensorId;
+            outPayload[3] = _s05Entries[i].value;
+            return 4;
         }
     }
 
