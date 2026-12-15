@@ -63,7 +63,7 @@ public:
 
     using ConnectionCallback = etl::delegate<void(bool)>;
 	void SetConnectionCallback(ConnectionCallback cb) { _onConnectionChanged = cb; }
-
+    ActiveChannel GetActiveChannel() const { return _activeChannel; }
     CDCProtocolTransceiver();
     virtual ~CDCProtocolTransceiver() = default;
     //USB/Wi-Fi arbitration
