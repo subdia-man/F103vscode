@@ -1,5 +1,9 @@
+
+#include "CDCProtocolTransceiver.hpp"
 #include "Elm327BleRespondent.hpp"
 #include <cctype>
+
+extern CDCProtocolTransceiver _cdcProtocolTransceiver;
 
 void Elm327BleRespondent::Init() {
     _rxQueue.clear();
@@ -13,10 +17,6 @@ void Elm327BleRespondent::Init() {
     if (_arbiter && _arbiter->GetActiveEntriesCount() == 0) {
         _arbiter->InitDefault();
     }
-
-    // Опционально: задаём красивое имя Bluetooth-устройства при старте (HC-06 принимает AT-команды без \r\n, пока не подключён)
-    const char* setNameCmd = "AT+NAMEECU_Emulator";
-    HAL_UART_Transmit(&huart1, reinterpret_cast<uint8_t*>(const_cast<char*>(setNameCmd)), strlen(setNameCmd), 100);
 
     StartUartRxIt();
 }
@@ -60,6 +60,40 @@ void Elm327BleRespondent::Step() {
         uint8_t b = _rxQueue.front();
         _rxQueue.pop();
 
+        // 1. Если начался бинарный кадр ECU Emulator Studio (стартовый байт 0xAA)
+        if (!_receivingStudioFrame && _cmdLen == 0 && b == 0xAA) {
+            _receivingStudioFrame = true;
+            _studioBinLen = 0;
+        }
+
+        if (_receivingStudioFrame) {
+            _lastStudioByteTick = now;
+            if (_studioBinLen < sizeof(_studioBinBuf)) {
+                _studioBinBuf[_studioBinLen++] = b;
+            }
+
+            // Определяем ожидаемую длину бинарного кадра Studio
+            uint8_t expectedLen = 64;
+            if (_studioBinLen >= 2) {
+                uint8_t cmd = _studioBinBuf[1];
+                if (_studioBinBuf[0] == 0xAA && (cmd == 0x00 || cmd == 0xFF || cmd == 0xBB || cmd == 0xB1)) {
+                    expectedLen = 3;
+                } else if (_studioBinBuf[0] == 0xAA && (cmd == 0xB2 || cmd == 0xB3)) {
+                    expectedLen = 5;
+                } else if (_studioBinBuf[0] == 0xAA && cmd == 0xCC) {
+                    expectedLen = 8;
+                }
+            }
+
+            if (_studioBinLen >= expectedLen) {
+                _cdcProtocolTransceiver.PushToRxQueueFromUart(_studioBinBuf, _studioBinLen);
+                _receivingStudioFrame = false;
+                _studioBinLen = 0;
+            }
+            continue;
+        }
+
+        // 2. Иначе — стандартный текстовый протокол ELM327 (CarScanner / Torque)
         char ch = static_cast<char>(b);
 
         // Игнорируем \n, концом команды ELM327 всегда является \r (0x0D)
@@ -89,6 +123,11 @@ void Elm327BleRespondent::Step() {
         }
     }
 
+    // Страховка: сброс незавершённого бинарного кадра Studio при обрыве пакета (> 15 мс тишины)
+    if (_receivingStudioFrame && (now - _lastStudioByteTick) >= 15) {
+        _receivingStudioFrame = false;
+        _studioBinLen = 0;
+    }
     // Проверка таймаута отключения мобильного приложения
     if (_isConnected && (now - _lastActivityTick) >= SESSION_TIMEOUT_MS) {
         _isConnected = false;

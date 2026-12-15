@@ -11,6 +11,8 @@ extern "C" void pushRxDataToQueue(uint8_t *Buf, uint32_t Len) {
     }
 }
 
+extern UART_HandleTypeDef huart1;
+
 CDCProtocolTransceiver::CDCProtocolTransceiver() {
     g_transceiverInstance = this;
 }
@@ -59,10 +61,15 @@ void CDCProtocolTransceiver::Transmit() {
     taskEXIT_CRITICAL();
 
     if (hasData) {
-        setUsartTxBuffer(buffer.data(), static_cast<uint16_t>(buffer.size()));
+        if (_activeChannel == CHANNEL_UART) {
+            HAL_UART_Transmit(&huart1, buffer.data(), static_cast<uint16_t>(buffer.size()), 200);
+        } else {
+            setUsartTxBuffer(buffer.data(), static_cast<uint16_t>(buffer.size()));
+            transmitToUsart();
+        }
+    } else if (_activeChannel == CHANNEL_USB) {
+        transmitToUsart();
     }
-
-    transmitToUsart();
 }
 
 void CDCProtocolTransceiver::EnqueueAck(bool ok) {
@@ -358,4 +365,9 @@ bool CDCProtocolTransceiver::OnFlashReadChunk(uint32_t offset, uint8_t* outData,
 		return false;
 	}
 	return true; 
+}
+
+void CDCProtocolTransceiver::PushToRxQueueFromUart(const uint8_t* data, uint32_t len) {
+    _activeChannel = CHANNEL_UART;
+    PushToRxQueue(data, len);
 }

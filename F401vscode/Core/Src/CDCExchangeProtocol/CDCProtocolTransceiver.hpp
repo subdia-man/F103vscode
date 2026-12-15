@@ -56,18 +56,25 @@ public:
         CDCFileTransmitting
     };
 
+    enum ActiveChannel : uint8_t {
+        CHANNEL_USB  = 0,
+        CHANNEL_UART = 1
+    };
+
     using ConnectionCallback = etl::delegate<void(bool)>;
 	void SetConnectionCallback(ConnectionCallback cb) { _onConnectionChanged = cb; }
 
     CDCProtocolTransceiver();
     virtual ~CDCProtocolTransceiver() = default;
+    //USB/Wi-Fi arbitration
+    void PushToRxQueue(const uint8_t* data, uint32_t len);
+    void PushToRxQueueFromUart(const uint8_t* data, uint32_t len);
 
     void Receive() {}   // Приём идёт напрямую в очередь из CDC_Receive_FS
     void Process();     // Вызывать в StartCdcProcessTask
     void Transmit();    // Вызывать в StartCdcTxRxTask
 
     void ParseBuffer();
-    void PushToRxQueue(const uint8_t* data, uint32_t len);
 
     bool IsConnected() const { return _connected; }
     ReceiveMode GetCurrentReceiveMode() const { return _currentReceiveMode; }
@@ -107,6 +114,7 @@ private:
     ReceiveMode _currentReceiveMode = DEFAULT;
     bool _connected = false;
     ConnectionCallback _onConnectionChanged;
+    ActiveChannel _activeChannel = CHANNEL_USB;
 
 	void SetConnected(bool connected) {
     	if (_connected != connected) {
