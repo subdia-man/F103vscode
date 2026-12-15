@@ -1146,3 +1146,21 @@ uint8_t ObdIIProtocolArbiter::ProcessService06Request(uint8_t mid, uint8_t* outP
     outPayload[0] = 0x46;
     return pos;
 }
+
+bool ObdIIProtocolArbiter::RemovePendingDtcByIndex(uint8_t idx) {
+    if (idx >= _pendingDtcCount) return false;
+    for (uint8_t i = idx; i + 1 < _pendingDtcCount; ++i) {
+        _pendingDtcs[i] = _pendingDtcs[i + 1];
+    }
+    _pendingDtcs[--_pendingDtcCount] = 0;
+    return true;
+}
+
+bool ObdIIProtocolArbiter::RemovePermanentDtcByIndex(uint8_t idx) {
+    if (idx >= _permanentDtcCount) return false;
+    for (uint8_t i = idx; i + 1 < _permanentDtcCount; ++i) {
+        _permanentDtcs[i] = _permanentDtcs[i + 1];
+    }
+    _permanentDtcs[--_permanentDtcCount] = 0;
+    return true;
+}

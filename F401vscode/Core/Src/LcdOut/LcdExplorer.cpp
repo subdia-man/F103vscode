@@ -89,6 +89,9 @@ void LcdExplorer::LoadScreenView(LcdOutState state) {
         case LcdOutState::FreezeFrameView:
             DrawScreenFreezeFrame();
         break;
+        case LcdOutState::DiagMonitorsView:
+            DrawScreenDiagMonitors();
+        break;
 		case LcdOutState::MenuView:
 		break;
 		case LcdOutState::PassOut:
@@ -231,7 +234,12 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
                 _lcdStateMachine->SetState(LcdOutState::FilesView);
-            } 
+            } else if (key == Button::AsteriskButton && _arbiter) {
+             _monServiceTab = 0;
+             _selectedMonIndex = 0;
+             _monScrollOffset = 0;
+             _lcdStateMachine->SetState(LcdOutState::DiagMonitorsView);
+            }
         } break;
 
         case LcdOutState::PidEditModalView: {
@@ -328,7 +336,12 @@ void LcdExplorer::HandleKeyEvent(Button key) {
             }
         } break;
         case LcdOutState::DtcListView: {
-            uint8_t dtcCount = _arbiter ? _arbiter->GetDtcCount() : 0;
+            uint8_t dtcCount = 0;
+            if (_arbiter) {
+                if (_dtcServiceTab == 0)      dtcCount = _arbiter->GetDtcCount();
+                else if (_dtcServiceTab == 1) dtcCount = _arbiter->GetPendingDtcCount();
+                else                          dtcCount = _arbiter->GetPermanentDtcCount();
+            }
 
             if (key == Button::ArrowUp && dtcCount > 0) {
                 _selectedDtcIndex = (_selectedDtcIndex > 0) ? (_selectedDtcIndex - 1) : (dtcCount - 1);
@@ -336,22 +349,33 @@ void LcdExplorer::HandleKeyEvent(Button key) {
             } else if (key == Button::ArrowDown && dtcCount > 0) {
                 _selectedDtcIndex = (_selectedDtcIndex + 1 < dtcCount) ? (_selectedDtcIndex + 1) : 0;
                 RenderVisibleDtcCards();
+            } else if (key == Button::Bbutton && _arbiter) {
+                // Переключение вкладки: Service 03 (Confirmed) -> Service 07 (Pending) -> Service 0A (Permanent)
+                _dtcServiceTab = (_dtcServiceTab + 1) % 3;
+                _selectedDtcIndex = 0;
+                _dtcScrollOffset = 0;
+                DrawScreenDtcList();
             } else if (key == Button::Abutton && _arbiter && dtcCount < OBD_ARBITER_MAX_DTCS) {
-                // Открываем модалку ввода нового кода DTC
-                _dtcSysIndex = 0; // P
+                _dtcSysIndex = 0;
                 memset(_dtcDigits, 0, sizeof(_dtcDigits));
                 _dtcDigitsLen = 0;
                 if (_keyController) _keyController->SetNumericMode(true);
                 _lcdStateMachine->SetState(LcdOutState::DtcAddModalView);
             } else if (key == Button::Dbutton && _arbiter && dtcCount > 0) {
-                // Удаление одной выбранной ошибки по клавише [D]
-                if (_arbiter->RemoveDtcByIndex(_selectedDtcIndex)) {
+                bool removed = false;
+                if (_dtcServiceTab == 0)      removed = _arbiter->RemoveDtcByIndex(_selectedDtcIndex);
+                else if (_dtcServiceTab == 1) removed = _arbiter->RemovePendingDtcByIndex(_selectedDtcIndex);
+                else                          removed = _arbiter->RemovePermanentDtcByIndex(_selectedDtcIndex);
+
+                if (removed) {
                     _isConfigDirty = true;
                     DrawScreenDtcList();
                 }
             } else if (key == Button::Cbutton && _arbiter && dtcCount > 0) {
-                // Полная очистка всех ошибок по [C]
-                _arbiter->ClearAllDtcs();
+                if (_dtcServiceTab == 0)      _arbiter->ClearAllDtcs();
+                else if (_dtcServiceTab == 1) _arbiter->ClearPendingDtcs();
+                else                          _arbiter->ClearPermanentDtcs();
+
                 _selectedDtcIndex = 0;
                 _dtcScrollOffset = 0;
                 _isConfigDirty = true;
@@ -364,10 +388,9 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 _selectedFfIndex = 0;
                 _ffScrollOffset = 0;
                 _ffReturnState = LcdOutState::DtcListView;
-                _lcdStateMachine->SetState(LcdOutState::FreezeFrameView); 
+                _lcdStateMachine->SetState(LcdOutState::FreezeFrameView);
             }
-        }
-        break;
+        } break;
         case LcdOutState::VehicleInfoView: {
             if (key == Button::Escape) {
                 lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
@@ -386,11 +409,13 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 if (_keyController) _keyController->SetNumericMode(false);
                 _lcdStateMachine->SetState(LcdOutState::DtcListView);
             } else if (key == Button::Five && _dtcDigitsLen == 4) {
-                // Сохранить введённый 5-символьный код DTC (например P0300)
-                // Примечание: чтобы цифра '5' могла вводиться как символ кода, подтверждаем ввод если все 4 символа уже набраны!
                 uint16_t newCode = EncodeDtcInput();
-                if (_arbiter && _arbiter->AddDtc(newCode)) {
-                    _isConfigDirty = true;
+                if (_arbiter) {
+                    bool added = false;
+                    if (_dtcServiceTab == 0)      added = _arbiter->AddDtc(newCode);
+                    else if (_dtcServiceTab == 1) added = _arbiter->AddPendingDtc(newCode);
+                    else                          added = _arbiter->AddPermanentDtc(newCode);
+                    if (added) _isConfigDirty = true;
                 }
                 if (_keyController) _keyController->SetNumericMode(false);
                 _lcdStateMachine->SetState(LcdOutState::DtcListView);
@@ -449,6 +474,30 @@ void LcdExplorer::HandleKeyEvent(Button key) {
                 lcdButton backBtn = { 16, 303, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK TO PIDs [#]" };
                 _ButtonDrawerAnimator.AnimateButton(backBtn);
                 _lcdStateMachine->SetState(_ffReturnState);
+            }
+        } break;
+        case LcdOutState::DiagMonitorsView: {
+            uint8_t totalItems = 0;
+            if (_arbiter) {
+                totalItems = (_monServiceTab == 0) ? _arbiter->GetService05Count() : _arbiter->GetService06Count();
+            }
+
+            if (key == Button::ArrowUp && totalItems > 0) {
+                _selectedMonIndex = (_selectedMonIndex > 0) ? (_selectedMonIndex - 1) : (totalItems - 1);
+                RenderVisibleMonitorCards();
+            } else if (key == Button::ArrowDown && totalItems > 0) {
+                _selectedMonIndex = (_selectedMonIndex + 1 < totalItems) ? (_selectedMonIndex + 1) : 0;
+                RenderVisibleMonitorCards();
+            } else if (key == Button::Bbutton && _arbiter) {
+                // Переключение между Service 05 (O2 Sensors) и Service 06 (On-Board Monitors)
+                _monServiceTab = (_monServiceTab == 0) ? 1 : 0;
+                _selectedMonIndex = 0;
+                _monScrollOffset = 0;
+                DrawScreenDiagMonitors();
+            } else if (key == Button::Escape) {
+                lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
+                _ButtonDrawerAnimator.AnimateButton(backBtn);
+                _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
             }
         } break;
         default:
@@ -1109,10 +1158,25 @@ void LcdExplorer::DrawScreenDtcList() {
     uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
     _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
 
-    _lcdGraphics.SetCursor(8, 6);
-    _lcdGraphics.WriteString((char*)"SERVICE 03 - DTC LIST", UI_COLOR_ACCENT_RED);
+    const char* title = "S03 CONFIRMED [B]";
+    uint16_t titleColor = UI_COLOR_ACCENT_RED;
+    uint8_t dtcCount = 0;
 
-    uint8_t dtcCount = _arbiter ? _arbiter->GetDtcCount() : 0;
+    if (_dtcServiceTab == 1) {
+        title = "S07 PENDING [B]";
+        titleColor = UI_COLOR_ACCENT_CYAN;
+        dtcCount = _arbiter ? _arbiter->GetPendingDtcCount() : 0;
+    } else if (_dtcServiceTab == 2) {
+        title = "S0A PERMANENT [B]";
+        titleColor = UI_COLOR_ACCENT_GREEN;
+        dtcCount = _arbiter ? _arbiter->GetPermanentDtcCount() : 0;
+    } else {
+        dtcCount = _arbiter ? _arbiter->GetDtcCount() : 0;
+    }
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString((char*)title, titleColor);
+
     char cntBuf[16];
     snprintf(cntBuf, sizeof(cntBuf), "%u / %u", dtcCount, OBD_ARBITER_MAX_DTCS);
     _lcdGraphics.SetCursor(ST7789_WIDTH - 56, 6);
@@ -1122,7 +1186,6 @@ void LcdExplorer::DrawScreenDtcList() {
 
     RenderVisibleDtcCards();
 
-    // Подвал с тремя компактными действиями: BACK [#], + ADD [A], CLEAR [C]
     _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
     _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
 
@@ -1138,7 +1201,13 @@ void LcdExplorer::DrawScreenDtcList() {
 void LcdExplorer::RenderVisibleDtcCards() {
     _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
 
-    uint8_t count = _arbiter ? _arbiter->GetDtcCount() : 0;
+    uint8_t count = 0;
+    if (_arbiter) {
+        if (_dtcServiceTab == 0)      count = _arbiter->GetDtcCount();
+        else if (_dtcServiceTab == 1) count = _arbiter->GetPendingDtcCount();
+        else                          count = _arbiter->GetPermanentDtcCount();
+    }
+
     if (count == 0) {
         _lcdGraphics.SetTextPosition(Sixth, 10);
         _lcdGraphics.WriteString((char*)"No DTCs (Press [A] to add)", UI_COLOR_TEXT_MUTED);
@@ -1155,7 +1224,10 @@ void LcdExplorer::RenderVisibleDtcCards() {
     uint8_t visibleCount = ((count - _dtcScrollOffset) > 5) ? 5 : (count - _dtcScrollOffset);
     for (uint8_t i = 0; i < visibleCount; i++) {
         uint8_t realIdx = _dtcScrollOffset + i;
-        uint16_t word = _arbiter->GetDtcByIndex(realIdx);
+        uint16_t word = 0;
+        if (_dtcServiceTab == 0)      word = _arbiter->GetDtcByIndex(realIdx);
+        else if (_dtcServiceTab == 1) word = _arbiter->GetPendingDtcByIndex(realIdx);
+        else                          word = _arbiter->GetPermanentDtcByIndex(realIdx);
 
         char codeStr[8];
         const char* descStr = "";
@@ -1349,5 +1421,100 @@ void LcdExplorer::RenderVisibleFreezeFrameCards() {
             valBuf,
             (realIdx == _selectedFfIndex)
         );
+    }
+}
+
+void LcdExplorer::DrawScreenDiagMonitors() {
+    _lcdGraphics.FillRectangle(0, 0, ST7789_WIDTH, 28, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 28, UI_COLOR_BORDER);
+
+    uint16_t prevBg = _lcdGraphics.GetBackgroundColor();
+    _lcdGraphics.SetBackgroundColor(UI_COLOR_BG_PANEL);
+
+    const char* title = (_monServiceTab == 0) ? "S05 O2 SENSORS [B]" : "S06 ON-BOARD MON [B]";
+    uint8_t totalItems = 0;
+    if (_arbiter) {
+        totalItems = (_monServiceTab == 0) ? _arbiter->GetService05Count() : _arbiter->GetService06Count();
+    }
+
+    _lcdGraphics.SetCursor(8, 6);
+    _lcdGraphics.WriteString((char*)title, UI_COLOR_ACCENT_CYAN);
+
+    char cntBuf[16];
+    snprintf(cntBuf, sizeof(cntBuf), "%u items", totalItems);
+    _lcdGraphics.SetCursor(ST7789_WIDTH - 64, 6);
+    _lcdGraphics.WriteString(cntBuf, UI_COLOR_ACCENT_GREEN);
+
+    _lcdGraphics.SetBackgroundColor(prevBg);
+
+    RenderVisibleMonitorCards();
+
+    _lcdGraphics.FillRectangle(0, 200, ST7789_WIDTH, ST7789_HEIGHT - 200, UI_COLOR_BG_PANEL);
+    _lcdGraphics.DrawHorizontalLine(0, ST7789_WIDTH - 1, 200, UI_COLOR_BORDER);
+
+    lcdButton backBtn = { 12, 152, 206, 233, UI_COLOR_ACCENT_CYAN, UI_COLOR_ACCENT_CYAN, (char*)"BACK [#]" };
+    lcdButton tabBtn  = { 167, 307, 206, 233, UI_COLOR_ACCENT_GREEN, UI_COLOR_ACCENT_GREEN, (char*)"S05 / S06 [B]" };
+
+    _ButtonDrawerAnimator.DrawButton(backBtn, UI_COLOR_BG_PANEL);
+    _ButtonDrawerAnimator.DrawButton(tabBtn, UI_COLOR_BG_PANEL);
+}
+
+void LcdExplorer::RenderVisibleMonitorCards() {
+    _lcdGraphics.FillRectangle(0, 30, ST7789_WIDTH, 169, UI_COLOR_BG_APP);
+    if (!_arbiter) return;
+
+    uint8_t totalItems = (_monServiceTab == 0) ? _arbiter->GetService05Count() : _arbiter->GetService06Count();
+    if (totalItems == 0) {
+        _lcdGraphics.SetTextPosition(Sixth, 11);
+        _lcdGraphics.WriteString((char*)"No data for this service", UI_COLOR_TEXT_MUTED);
+        return;
+    }
+
+    if (_selectedMonIndex >= totalItems) _selectedMonIndex = totalItems - 1;
+    if (_selectedMonIndex < _monScrollOffset) {
+        _monScrollOffset = _selectedMonIndex;
+    } else if (_selectedMonIndex >= _monScrollOffset + 5) {
+        _monScrollOffset = _selectedMonIndex - 4;
+    }
+
+    uint8_t visibleCount = ((totalItems - _monScrollOffset) > 5) ? 5 : (totalItems - _monScrollOffset);
+
+    for (uint8_t i = 0; i < visibleCount; ++i) {
+        uint8_t realIdx = _monScrollOffset + i;
+        bool isSel = (realIdx == _selectedMonIndex);
+
+        if (_monServiceTab == 0) {
+            // Service 05: O2 Sensor Monitoring (B1S1 / B1S2)
+            const auto* entry = _arbiter->GetService05EntryByIndex(realIdx);
+            if (!entry) continue;
+
+            char nameBuf[24];
+            snprintf(nameBuf, sizeof(nameBuf), "O2 B1S%u TID%02X", entry->sensorId, entry->tid);
+
+            char valBuf[20];
+            if ((entry->tid >= 0x01 && entry->tid <= 0x04) || entry->tid == 0x07 || entry->tid == 0x08) {
+                uint16_t mv = static_cast<uint16_t>(entry->value) * 5;
+                snprintf(valBuf, sizeof(valBuf), "%u.%03u V", mv / 1000, mv % 1000);
+            } else if (entry->tid == 0x0A) {
+                snprintf(valBuf, sizeof(valBuf), "%u ms", static_cast<uint16_t>(entry->value) * 10);
+            } else {
+                snprintf(valBuf, sizeof(valBuf), "%u ms", static_cast<uint16_t>(entry->value) * 4);
+            }
+
+            _ButtonDrawerAnimator.DrawPidDetailCard(i, entry->tid, nameBuf, valBuf, isSel);
+        } else {
+            // Service 06: On-Board Monitoring (MID / TID / PASS or FAIL)
+            const auto* test = _arbiter->GetService06TestByIndex(realIdx);
+            if (!test) continue;
+
+            char nameBuf[24];
+            snprintf(nameBuf, sizeof(nameBuf), "M:%02X T:%02X", test->mid, test->tid);
+
+            bool isPass = (test->val >= test->min && test->val <= test->max);
+            char valBuf[20];
+            snprintf(valBuf, sizeof(valBuf), "%u [%s]", test->val, isPass ? "PASS" : "FAIL");
+
+            _ButtonDrawerAnimator.DrawPidDetailCard(i, test->mid, nameBuf, valBuf, isSel);
+        }
     }
 }

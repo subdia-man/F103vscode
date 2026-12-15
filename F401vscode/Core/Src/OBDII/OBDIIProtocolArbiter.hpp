@@ -124,6 +124,19 @@ public:
     uint16_t GetPermanentDtcByIndex(uint8_t idx) const { return (idx < _permanentDtcCount) ? _permanentDtcs[idx] : 0; }
     bool     AddPermanentDtc(uint16_t dtcCode);
     void     ClearPermanentDtcs();
+    
+    bool     RemovePendingDtcByIndex(uint8_t idx);
+    bool     RemovePermanentDtcByIndex(uint8_t idx);
+
+    uint8_t  GetService05Count() const { return _s05Count; }
+    const ArbiterService05Entry* GetService05EntryByIndex(uint8_t idx) const {
+        return (idx < _s05Count) ? &_s05Entries[idx] : nullptr;
+    }
+
+    uint8_t  GetService06Count() const { return _s06Count; }
+    const ArbiterService06Test* GetService06TestByIndex(uint8_t idx) const {
+        return (idx < _s06Count) ? &_s06Tests[idx] : nullptr;
+    }
 
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
