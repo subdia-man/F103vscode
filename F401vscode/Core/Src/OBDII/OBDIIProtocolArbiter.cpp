@@ -19,6 +19,8 @@ void ObdIIProtocolArbiter::ClearAllPids() {
     ClearAllDtcs();
     ClearFreezeFrame();
     ClearService05();
+    ClearPendingDtcs();
+    ClearPermanentDtcs();
     _s09 = ArbiterService09Data{};
     _entriesCount = 0;
 }
@@ -329,6 +331,33 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
             }
         }
     }
+    // Читаем опциональный хвостовой блок Service 07 (Pending DTC): [0x07, Count, DTC1_BE(2Б), ...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x07) {
+        uint8_t pCount = binBuf[offset + 1];
+        offset += 2;
+        if (pCount > OBD_ARBITER_MAX_DTCS) pCount = OBD_ARBITER_MAX_DTCS;
+
+        for (uint8_t d = 0; d < pCount; ++d) {
+            if (offset + 2 > fileSize) break;
+            uint16_t code = (static_cast<uint16_t>(binBuf[offset]) << 8) | binBuf[offset + 1];
+            offset += 2;
+            AddPendingDtc(code);
+        }
+    }
+
+    // Читаем опциональный хвостовой блок Service 0A (Permanent DTC): [0x0A, Count, DTC1_BE(2Б), ...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x0A) {
+        uint8_t permCount = binBuf[offset + 1];
+        offset += 2;
+        if (permCount > OBD_ARBITER_MAX_DTCS) permCount = OBD_ARBITER_MAX_DTCS;
+
+        for (uint8_t d = 0; d < permCount; ++d) {
+            if (offset + 2 > fileSize) break;
+            uint16_t code = (static_cast<uint16_t>(binBuf[offset]) << 8) | binBuf[offset + 1];
+            offset += 2;
+            AddPermanentDtc(code);
+        }
+    }
 
     return true;
 }
@@ -487,6 +516,28 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
             }
         }
     }
+    //Сохранение блока сервиса 07 во флэш
+    if (_pendingDtcCount > 0 && (offset + 2 + _pendingDtcCount * 2) <= OBD_ARBITER_MAX_BIN_SIZE) {
+        binBuf[offset]     = 0x07;
+        binBuf[offset + 1] = _pendingDtcCount;
+        offset += 2;
+        for (uint8_t d = 0; d < _pendingDtcCount; ++d) {
+            binBuf[offset]     = static_cast<uint8_t>((_pendingDtcs[d] >> 8) & 0xFF);
+            binBuf[offset + 1] = static_cast<uint8_t>(_pendingDtcs[d] & 0xFF);
+            offset += 2;
+        }
+    }
+    //Сохранение блока сервиса 0A во флэш
+    if (_permanentDtcCount > 0 && (offset + 2 + _permanentDtcCount * 2) <= OBD_ARBITER_MAX_BIN_SIZE) {
+        binBuf[offset]     = 0x0A;
+        binBuf[offset + 1] = _permanentDtcCount;
+        offset += 2;
+        for (uint8_t d = 0; d < _permanentDtcCount; ++d) {
+            binBuf[offset]     = static_cast<uint8_t>((_permanentDtcs[d] >> 8) & 0xFF);
+            binBuf[offset + 1] = static_cast<uint8_t>(_permanentDtcs[d] & 0xFF);
+            offset += 2;
+        }
+    }
 
     uint32_t savedUid = _activeUid;
     storage.DeleteRecord(savedUid);
@@ -536,6 +587,32 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
         for (uint8_t i = 0; i < _dtcCount; ++i) {
             outPayload[2 + i * 2]     = static_cast<uint8_t>((_dtcs[i] >> 8) & 0xFF);
             outPayload[2 + i * 2 + 1] = static_cast<uint8_t>(_dtcs[i] & 0xFF);
+        }
+        return totalLen;
+    }
+    // Service 0x07: Запрос ожидающих кодов неисправностей (Pending DTC)
+    if (service == 0x07) {
+        uint8_t totalLen = 2 + (_pendingDtcCount * 2);
+        if (maxOutSize < totalLen) return 0;
+
+        outPayload[0] = 0x47;
+        outPayload[1] = _pendingDtcCount;
+        for (uint8_t i = 0; i < _pendingDtcCount; ++i) {
+            outPayload[2 + i * 2]     = static_cast<uint8_t>((_pendingDtcs[i] >> 8) & 0xFF);
+            outPayload[2 + i * 2 + 1] = static_cast<uint8_t>(_pendingDtcs[i] & 0xFF);
+        }
+        return totalLen;
+    }
+    // Service 0x0A: Запрос постоянных кодов неисправностей (Permanent DTC)
+    if (service == 0x0A) {
+        uint8_t totalLen = 2 + (_permanentDtcCount * 2);
+        if (maxOutSize < totalLen) return 0;
+
+        outPayload[0] = 0x4A;
+        outPayload[1] = _permanentDtcCount;
+        for (uint8_t i = 0; i < _permanentDtcCount; ++i) {
+            outPayload[2 + i * 2]     = static_cast<uint8_t>((_permanentDtcs[i] >> 8) & 0xFF);
+            outPayload[2 + i * 2 + 1] = static_cast<uint8_t>(_permanentDtcs[i] & 0xFF);
         }
         return totalLen;
     }
@@ -717,8 +794,10 @@ bool ObdIIProtocolArbiter::RemoveDtcByIndex(uint8_t idx) {
 void ObdIIProtocolArbiter::ClearAllDtcs() {
     memset(_dtcs, 0, sizeof(_dtcs));
     _dtcCount = 0;
+    ClearPendingDtcs();   // Service 04 стирает и Confirmed (03), и Pending (07) DTC
+    ClearFreezeFrame();   // Service 04 стирает Freeze Frame (02)
+    // ВАЖНО: _permanentDtcs (Service 0A) по стандарту SAE J1979 НЕ стираются командой Service 04!
     SyncMilIndicatorWithDtcs();
-    ClearFreezeFrame();
 }
 
 void ObdIIProtocolArbiter::ClearFreezeFrame() {
@@ -891,4 +970,36 @@ uint8_t ObdIIProtocolArbiter::ProcessService05Request(uint8_t tid, uint8_t senso
     }
 
     return 0;
+}
+
+bool ObdIIProtocolArbiter::AddPendingDtc(uint16_t dtcCode) {
+    if (dtcCode == 0 || _pendingDtcCount >= OBD_ARBITER_MAX_DTCS) {
+        return false;
+    }
+    for (uint8_t i = 0; i < _pendingDtcCount; ++i) {
+        if (_pendingDtcs[i] == dtcCode) return false;
+    }
+    _pendingDtcs[_pendingDtcCount++] = dtcCode;
+    return true;
+}
+
+void ObdIIProtocolArbiter::ClearPendingDtcs() {
+    memset(_pendingDtcs, 0, sizeof(_pendingDtcs));
+    _pendingDtcCount = 0;
+}
+
+bool ObdIIProtocolArbiter::AddPermanentDtc(uint16_t dtcCode) {
+    if (dtcCode == 0 || _permanentDtcCount >= OBD_ARBITER_MAX_DTCS) {
+        return false;
+    }
+    for (uint8_t i = 0; i < _permanentDtcCount; ++i) {
+        if (_permanentDtcs[i] == dtcCode) return false;
+    }
+    _permanentDtcs[_permanentDtcCount++] = dtcCode;
+    return true;
+}
+
+void ObdIIProtocolArbiter::ClearPermanentDtcs() {
+    memset(_permanentDtcs, 0, sizeof(_permanentDtcs));
+    _permanentDtcCount = 0;
 }

@@ -104,6 +104,16 @@ public:
     bool HasFreezeFrameData() const { return _ff.hasData; }
     const ArbiterFreezeFrameData& GetFreezeFrameData() const { return _ff; }
     void ClearFreezeFrame();
+    // Методы управления Pending DTC (Service 0x07) и Permanent DTC (Service 0x0A)
+    uint8_t  GetPendingDtcCount() const { return _pendingDtcCount; }
+    uint16_t GetPendingDtcByIndex(uint8_t idx) const { return (idx < _pendingDtcCount) ? _pendingDtcs[idx] : 0; }
+    bool     AddPendingDtc(uint16_t dtcCode);
+    void     ClearPendingDtcs();
+
+    uint8_t  GetPermanentDtcCount() const { return _permanentDtcCount; }
+    uint16_t GetPermanentDtcByIndex(uint8_t idx) const { return (idx < _permanentDtcCount) ? _permanentDtcs[idx] : 0; }
+    bool     AddPermanentDtc(uint16_t dtcCode);
+    void     ClearPermanentDtcs();
 
 private:
     ArbiterPidEntry _entries[OBD_ARBITER_MAX_ACTIVE_PIDS];
@@ -111,6 +121,11 @@ private:
 
     uint16_t _dtcs[OBD_ARBITER_MAX_DTCS] = {0};
     uint8_t  _dtcCount = 0;
+    uint16_t _pendingDtcs[OBD_ARBITER_MAX_DTCS] = {0};
+    uint8_t  _pendingDtcCount = 0;
+    uint16_t _permanentDtcs[OBD_ARBITER_MAX_DTCS] = {0};
+    uint8_t  _permanentDtcCount = 0;
+
     ArbiterService09Data _s09{};
     uint32_t _activeUid = 0;
     uint8_t  _activeMakeCode = 0;
