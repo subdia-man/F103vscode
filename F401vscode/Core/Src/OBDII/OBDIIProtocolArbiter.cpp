@@ -21,6 +21,7 @@ void ObdIIProtocolArbiter::ClearAllPids() {
     ClearService05();
     ClearPendingDtcs();
     ClearPermanentDtcs();
+    ClearService06();
     _s09 = ArbiterService09Data{};
     _entriesCount = 0;
 }
@@ -359,6 +360,28 @@ bool ObdIIProtocolArbiter::LoadConfigFromStorage(NoFsStorage& storage, uint32_t 
         }
     }
 
+    // Читаем опциональный хвостовой блок Service 06 (On-Board Monitoring Test Results):
+    // [0x06, Count, ...[MID(1Б), TID(1Б), UASID(1Б), Val(2Б BE), Min(2Б BE), Max(2Б BE)]...]
+    if (offset + 2 <= fileSize && binBuf[offset] == 0x06) {
+        uint8_t s06Count = binBuf[offset + 1];
+        offset += 2;
+
+        for (uint8_t i = 0; i < s06Count; ++i) {
+            if (offset + 9 > fileSize) break;
+
+            if (_s06Count < OBD_ARBITER_MAX_S06_TESTS) {
+                _s06Tests[_s06Count].mid   = binBuf[offset];
+                _s06Tests[_s06Count].tid   = binBuf[offset + 1];
+                _s06Tests[_s06Count].uasid = binBuf[offset + 2];
+                _s06Tests[_s06Count].val   = (static_cast<uint16_t>(binBuf[offset + 3]) << 8) | binBuf[offset + 4];
+                _s06Tests[_s06Count].min   = (static_cast<uint16_t>(binBuf[offset + 5]) << 8) | binBuf[offset + 6];
+                _s06Tests[_s06Count].max   = (static_cast<uint16_t>(binBuf[offset + 7]) << 8) | binBuf[offset + 8];
+                _s06Count++;
+            }
+            offset += 9;
+        }
+    }
+
     return true;
 }
 
@@ -538,6 +561,28 @@ bool ObdIIProtocolArbiter::SaveConfigToStorage(NoFsStorage& storage) {
             offset += 2;
         }
     }
+    //Сохранение блока сервиса 06 во флэш
+    if (_s06Count > 0) {
+        uint16_t s06Bytes = 2 + (_s06Count * 9);
+        if (offset + s06Bytes <= OBD_ARBITER_MAX_BIN_SIZE) {
+            binBuf[offset]     = 0x06;
+            binBuf[offset + 1] = _s06Count;
+            offset += 2;
+
+            for (uint8_t i = 0; i < _s06Count; ++i) {
+                binBuf[offset]     = _s06Tests[i].mid;
+                binBuf[offset + 1] = _s06Tests[i].tid;
+                binBuf[offset + 2] = _s06Tests[i].uasid;
+                binBuf[offset + 3] = static_cast<uint8_t>((_s06Tests[i].val >> 8) & 0xFF);
+                binBuf[offset + 4] = static_cast<uint8_t>(_s06Tests[i].val & 0xFF);
+                binBuf[offset + 5] = static_cast<uint8_t>((_s06Tests[i].min >> 8) & 0xFF);
+                binBuf[offset + 6] = static_cast<uint8_t>(_s06Tests[i].min & 0xFF);
+                binBuf[offset + 7] = static_cast<uint8_t>((_s06Tests[i].max >> 8) & 0xFF);
+                binBuf[offset + 8] = static_cast<uint8_t>(_s06Tests[i].max & 0xFF);
+                offset += 9;
+            }
+        }
+    }
 
     uint32_t savedUid = _activeUid;
     storage.DeleteRecord(savedUid);
@@ -625,6 +670,10 @@ uint8_t ObdIIProtocolArbiter::ProcessRequest(uint8_t service, uint8_t pid, uint8
     // Service 0x05: Мониторинг датчиков кислорода (TID в pid, O2SensorID в subParam)
     if (service == 0x05) {
         return ProcessService05Request(pid, subParam, outPayload, maxOutSize);
+    }
+    // Service 0x06: Результаты бортового мониторинга (On-Board Monitoring Test Results)
+    if (service == 0x06) {
+        return ProcessService06Request(pid, outPayload, maxOutSize);
     }
     // Service 0x09: Запрос информации об автомобиле (VIN, CALID, CVN, ECU Name)
     if (service == 0x09) {
@@ -1002,4 +1051,98 @@ bool ObdIIProtocolArbiter::AddPermanentDtc(uint16_t dtcCode) {
 void ObdIIProtocolArbiter::ClearPermanentDtcs() {
     memset(_permanentDtcs, 0, sizeof(_permanentDtcs));
     _permanentDtcCount = 0;
+}
+
+void ObdIIProtocolArbiter::ClearService06() {
+    for (uint8_t i = 0; i < OBD_ARBITER_MAX_S06_TESTS; ++i) {
+        _s06Tests[i] = ArbiterService06Test{};
+    }
+    _s06Count = 0;
+}
+
+uint32_t ObdIIProtocolArbiter::GetService06SupportedMask(uint8_t baseMid) const {
+    if (_s06Count == 0) {
+        return 0;
+    }
+
+    uint32_t mask = 0;
+    for (uint8_t bit = 0; bit < 32; ++bit) {
+        uint16_t checkMid = static_cast<uint16_t>(baseMid) + 1 + bit;
+        bool supported = false;
+
+        if (checkMid <= 0xFF) {
+            if (bit == 31) {
+                // Флаг наличия поддерживаемых MID в следующем 32-битном диапазоне (0x20, 0x40, 0x60, 0x80, 0xA0)
+                for (uint8_t i = 0; i < _s06Count; ++i) {
+                    if (_s06Tests[i].mid > checkMid) {
+                        supported = true;
+                        break;
+                    }
+                }
+            } else {
+                for (uint8_t i = 0; i < _s06Count; ++i) {
+                    if (_s06Tests[i].mid == static_cast<uint8_t>(checkMid)) {
+                        supported = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (supported) {
+            mask |= (1UL << (31 - bit));
+        }
+    }
+    return mask;
+}
+
+uint8_t ObdIIProtocolArbiter::ProcessService06Request(uint8_t mid, uint8_t* outPayload, uint8_t maxOutSize) const {
+    if (_s06Count == 0) {
+        return 0;
+    }
+
+    // Битовая маска поддерживаемых MID (0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0)
+    if (mid % 0x20 == 0) {
+        if (maxOutSize < 6) return 0;
+        uint32_t mask = GetService06SupportedMask(mid);
+        if (mid > 0x00 && mask == 0) return 0;
+
+        outPayload[0] = 0x46;
+        outPayload[1] = mid;
+        outPayload[2] = static_cast<uint8_t>((mask >> 24) & 0xFF);
+        outPayload[3] = static_cast<uint8_t>((mask >> 16) & 0xFF);
+        outPayload[4] = static_cast<uint8_t>((mask >> 8)  & 0xFF);
+        outPayload[5] = static_cast<uint8_t>(mask & 0xFF);
+        return 6;
+    }
+
+    // Сбор всех тестов, относящихся к запрошенному MID:
+    // [0x46, MID, TID, UASID, ValHi, ValLo, MinHi, MinLo, MaxHi, MaxLo, ...]
+    uint8_t pos = 1;
+    bool foundAny = false;
+
+    for (uint8_t i = 0; i < _s06Count; ++i) {
+        if (_s06Tests[i].mid == mid) {
+            if (pos + 9 > maxOutSize) break;
+
+            outPayload[pos]     = _s06Tests[i].mid;
+            outPayload[pos + 1] = _s06Tests[i].tid;
+            outPayload[pos + 2] = _s06Tests[i].uasid;
+            outPayload[pos + 3] = static_cast<uint8_t>((_s06Tests[i].val >> 8) & 0xFF);
+            outPayload[pos + 4] = static_cast<uint8_t>(_s06Tests[i].val & 0xFF);
+            outPayload[pos + 5] = static_cast<uint8_t>((_s06Tests[i].min >> 8) & 0xFF);
+            outPayload[pos + 6] = static_cast<uint8_t>(_s06Tests[i].min & 0xFF);
+            outPayload[pos + 7] = static_cast<uint8_t>((_s06Tests[i].max >> 8) & 0xFF);
+            outPayload[pos + 8] = static_cast<uint8_t>(_s06Tests[i].max & 0xFF);
+            pos += 9;
+            foundAny = true;
+        }
+    }
+
+    if (!foundAny) {
+        return 0;
+    }
+
+    outPayload[0] = 0x46;
+    return pos;
 }
