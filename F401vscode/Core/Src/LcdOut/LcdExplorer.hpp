@@ -79,6 +79,12 @@ class LcdExplorer {
 	uint8_t _ffScrollOffset = 0;
 	LcdOutState _ffReturnState = LcdOutState::SlotDetailsView;
 
+	uint8_t _dtcServiceTab = 0;     // 0 = Service 03 (Confirmed), 1 = Service 07 (Pending), 2 = Service 0A (Permanent)
+	uint8_t _monServiceTab = 0;     // 0 = Service 05 (O2 Sensors), 1 = Service 06 (On-Board Monitors)
+	uint8_t _selectedMonIndex = 0;
+	uint8_t _monScrollOffset = 0;
+
+
 	ST7789vLcdDriver _lcdDriver;
 
 public:
@@ -140,6 +146,9 @@ private:
 	//Service 02 view freeze frame
 	void DrawScreenFreezeFrame();
 	void RenderVisibleFreezeFrameCards();
+	void DrawScreenDiagMonitors();
+	void RenderVisibleMonitorCards();
+
 };
 
 #endif
