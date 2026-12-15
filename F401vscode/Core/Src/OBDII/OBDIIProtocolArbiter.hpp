@@ -8,6 +8,7 @@
 #define OBD_ARBITER_MAX_ACTIVE_PIDS 64
 #define OBD_ARBITER_MAX_DTCS        16
 #define OBD_ARBITER_MAX_FF_PIDS     24
+#define OBD_ARBITER_MAX_S05_ENTRIES 32
 #define OBD_ARBITER_MAX_BIN_SIZE    1024
 
 enum class PidDynamicMode : uint8_t {
@@ -53,6 +54,12 @@ struct ArbiterFreezeFrameData {
     uint16_t                triggerDtc = 0x0000; // PID 0x02 внутри Freeze Frame
     ArbiterFreezeFrameEntry entries[OBD_ARBITER_MAX_FF_PIDS];
     uint8_t                 entriesCount = 0;
+};
+
+struct ArbiterService05Entry {
+    uint8_t sensorId = 0; // 0x01 (B1S1), 0x02 (B1S2)
+    uint8_t tid      = 0; // 0x01 .. 0x0A
+    uint8_t value    = 0; // 1 байт raw
 };
 
 class ObdIIProtocolArbiter {
@@ -113,6 +120,8 @@ private:
     uint32_t _dynamicStartTick = 0;
     uint32_t _dynamicPauseTick = 0;
     ArbiterFreezeFrameData _ff{};
+    ArbiterService05Entry _s05Entries[OBD_ARBITER_MAX_S05_ENTRIES];
+    uint8_t _s05Count = 0;
 
     void ClearAllPids();
     void SyncMilIndicatorWithDtcs();
@@ -124,4 +133,7 @@ private:
     uint32_t ComputeInterpolatedValue(const ArbiterPidEntry& entry, uint32_t elapsedMs) const;
     uint32_t GetFreezeFrameSupportedMask(uint8_t basePid) const;
     uint8_t  ProcessService02Request(uint8_t pid, uint8_t frameNum, uint8_t* outPayload, uint8_t maxOutSize) const;
+    void     ClearService05();
+    uint32_t GetService05SupportedMask(uint8_t sensorId, uint8_t baseTid) const;
+    uint8_t  ProcessService05Request(uint8_t tid, uint8_t sensorId, uint8_t* outPayload, uint8_t maxOutSize) const;
 };
