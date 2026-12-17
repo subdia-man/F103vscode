@@ -1,6 +1,9 @@
 #include "CDCProtocolTransceiver.hpp"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "LcdExplorer.hpp"
+
+extern LcdExplorer _lcdExplorer;
 extern NoFsStorage _noFsStorage;
 extern FileUIDGenerator _fileUidGenerator;
 static CDCProtocolTransceiver* g_transceiverInstance = nullptr;
@@ -10,6 +13,8 @@ extern "C" void pushRxDataToQueue(uint8_t *Buf, uint32_t Len) {
         g_transceiverInstance->PushToRxQueue(Buf, Len);
     }
 }
+
+extern UART_HandleTypeDef huart1;
 
 CDCProtocolTransceiver::CDCProtocolTransceiver() {
     g_transceiverInstance = this;
@@ -59,10 +64,15 @@ void CDCProtocolTransceiver::Transmit() {
     taskEXIT_CRITICAL();
 
     if (hasData) {
-        setUsartTxBuffer(buffer.data(), static_cast<uint16_t>(buffer.size()));
+        if (_activeChannel == CHANNEL_UART) {
+            HAL_UART_Transmit(&huart1, buffer.data(), static_cast<uint16_t>(buffer.size()), 200);
+        } else {
+            setUsartTxBuffer(buffer.data(), static_cast<uint16_t>(buffer.size()));
+            transmitToUsart();
+        }
+    } else if (_activeChannel == CHANNEL_USB) {
+        transmitToUsart();
     }
-
-    transmitToUsart();
 }
 
 void CDCProtocolTransceiver::EnqueueAck(bool ok) {
@@ -173,13 +183,17 @@ void CDCProtocolTransceiver::ParseBuffer() {
                     }
                 } break;
 
-                // 4. Запрос на чтение конфигураций из Flash МК: [0xAA, 0xBB, 0x06]
+                // 4. Вход в каталог Flash [0xAA, 0xBB, 0x06] или команда веб-пульта [0xAA, 0xBB, cmd, argH, argL, 0x06]
                 case 0xBB: {
-                    if (rxBuffer[2] == EndByte) {
+                    if (rxBuffer.size() == 3 && rxBuffer[2] == EndByte) {
                         _catalogNextSlotIndex = 0;
                         _noFsStorage.PrepareFilesSlotData();
                         SetCurrentReceiveMode(UPLOAD_CATALOG);
                         EnqueueAck(true);
+                    } else if (rxBuffer.size() >= 6 && rxBuffer[5] == EndByte) {
+                        uint8_t  webCmd = rxBuffer[2];
+                        uint16_t webArg = (static_cast<uint16_t>(rxBuffer[3]) << 8) | rxBuffer[4];
+                        _lcdExplorer.ExecuteRemoteWebCmd(webCmd, webArg);
                     } else {
                         EnqueueAck(false);
                     }
@@ -358,4 +372,9 @@ bool CDCProtocolTransceiver::OnFlashReadChunk(uint32_t offset, uint8_t* outData,
 		return false;
 	}
 	return true; 
+}
+
+void CDCProtocolTransceiver::PushToRxQueueFromUart(const uint8_t* data, uint32_t len) {
+    _activeChannel = CHANNEL_UART;
+    PushToRxQueue(data, len);
 }

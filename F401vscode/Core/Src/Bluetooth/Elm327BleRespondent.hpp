@@ -30,7 +30,7 @@ public:
     bool IsConnected() const { return _isConnected; }
 
 private:
-    static constexpr uint8_t  RX_QUEUE_SIZE       = 64;
+    static constexpr uint8_t  RX_QUEUE_SIZE       = 128;
     static constexpr uint8_t  CMD_BUF_SIZE        = 48;
     static constexpr uint32_t SESSION_TIMEOUT_MS  = 8000; // Таймаут неактивности CarScanner/Torque (8 сек)
 
@@ -50,6 +50,12 @@ private:
     bool _linefeedEnabled = false;
     bool _spacesEnabled  = true;
     bool _headersEnabled = false;
+    
+    uint8_t  _studioBinBuf[64] = {0};
+    uint8_t  _studioBinLen = 0;
+    bool     _receivingStudioFrame = false;
+    uint32_t _lastStudioByteTick = 0;
+
 
     void StartUartRxIt();
     void SendString(const char* str);

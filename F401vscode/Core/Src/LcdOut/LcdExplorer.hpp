@@ -110,6 +110,7 @@ public:
 	void EnqueueKeyEvent(Button key) { _pendingKey = key; }
 	void HandleKeyEvent(Button key);
 	void RenderVisibleSlotCards();
+	void ExecuteRemoteWebCmd(uint8_t cmd, uint16_t arg);
 
 private:
 
