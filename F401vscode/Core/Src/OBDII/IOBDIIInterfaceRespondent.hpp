@@ -32,7 +32,8 @@ enum ConnectionFlags : uint8_t {
     CONN_USB   = (1 << 0), // 0x01
     CONN_CAN   = (1 << 1), // 0x02
     CONN_KLINE = (1 << 2), // 0x04
-    CONN_BLE   = (1 << 3)  // 0x08
+    CONN_BLE   = (1 << 3), // 0x08
+    CONN_WIFI  = (1 << 4)  // 0x10
 };
 
 typedef struct {

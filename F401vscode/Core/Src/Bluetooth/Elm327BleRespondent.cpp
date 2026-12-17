@@ -103,7 +103,9 @@ void Elm327BleRespondent::Step() {
             continue;
         }
 
-        if (_echoEnabled) {
+        // Не отправляем эхо для фоновых запросов телеметрии RF-Bridge (начинающихся с '~')
+        bool isBgPollCmd = (_cmdLen == 0 && ch == '~') || (_cmdLen > 0 && _cmdBuf[0] == '~');
+        if (_echoEnabled && !isBgPollCmd) {
             char echoStr[2] = { ch, '\0' };
             SendString(echoStr);
         }
@@ -111,9 +113,14 @@ void Elm327BleRespondent::Step() {
         if (ch == '\r') {
             _cmdBuf[_cmdLen] = '\0';
             if (_cmdLen > 0) {
-                _lastActivityTick = now;
-                _isConnected = true;
-                ProcessCommandLine(_cmdBuf);
+                if (_cmdBuf[0] == '~') {
+                    // Фоновый опрос телеметрии от RF-Bridge (не зажигаем индикатор BLE)
+                    ProcessCommandLine(_cmdBuf + 1);
+                } else {
+                    _lastActivityTick = now;
+                    _isConnected = true;
+                    ProcessCommandLine(_cmdBuf);
+                }
             } else {
                 SendElmPrompt("");
             }
@@ -130,6 +137,7 @@ void Elm327BleRespondent::Step() {
         _receivingStudioFrame = false;
         _studioBinLen = 0;
     }
+
     // Проверка таймаута отключения мобильного приложения
     if (_isConnected && (now - _lastActivityTick) >= SESSION_TIMEOUT_MS) {
         _isConnected = false;
