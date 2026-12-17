@@ -353,12 +353,13 @@ void ButtonDrawerAnimator::DrawConnectionBadges(uint8_t activeMask) {
 		bool active;
 	};
 
-	// Если активен K-Line (а CAN не активен), средний бейдж показывает "K-L"
 	bool canActive   = (activeMask & CONN_CAN) != 0;
 	bool klineActive = (activeMask & CONN_KLINE) != 0;
+	bool usbActive   = (activeMask & CONN_USB) != 0;
+	bool wifiActive  = (activeMask & CONN_WIFI) != 0;
 
 	BadgeItem badges[3] = {
-		{ "USB", (activeMask & CONN_USB) != 0 },
+		{ wifiActive ? "WFI" : "USB", (usbActive || wifiActive) },
 		{ (!canActive && klineActive) ? "K-L" : "CAN", (canActive || klineActive) },
 		{ "BLE", (activeMask & CONN_BLE) != 0 }
 	};

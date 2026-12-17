@@ -165,9 +165,9 @@ int main(void) {
   _noFsStorage.SetOnStorageUpdatedCallback(
     etl::delegate<void()>::create<LcdExplorer, &LcdExplorer::OnStorageUpdated>(_lcdExplorer)
   );
-  _cdcProtocolTransceiver.SetConnectionCallback(
+  /*_cdcProtocolTransceiver.SetConnectionCallback(
     CDCProtocolTransceiver::ConnectionCallback::create<LcdExplorer, &LcdExplorer::OnUsbConnectionChanged>(_lcdExplorer)
-  );
+  );*/
   /* USER CODE END CALLBACKS */
 
   /* USER CODE BEGIN RTOS_MUTEX */
@@ -610,6 +610,12 @@ void StartLcdProcessTask(void const * argument) {
   _lcdStateMachine.SetState(LcdOutState::SystemLoad); // <-- Start screen load
   _lcdExplorer.SetKeyController(_lcdKeyController);
   for(;;) {
+    bool studioConn = _cdcProtocolTransceiver.IsConnected();
+    bool viaWifi    = (_cdcProtocolTransceiver.GetActiveChannel() == CDCProtocolTransceiver::CHANNEL_UART);
+
+    _lcdExplorer.SetConnectionFlag(CONN_USB,  studioConn && !viaWifi);
+    _lcdExplorer.SetConnectionFlag(CONN_WIFI, studioConn && viaWifi);
+
     _lcdExplorer.ProcessLcdState();
     osDelay(2);
   }
