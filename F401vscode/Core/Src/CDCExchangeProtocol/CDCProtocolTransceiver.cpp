@@ -1,6 +1,9 @@
 #include "CDCProtocolTransceiver.hpp"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "LcdExplorer.hpp"
+
+extern LcdExplorer _lcdExplorer;
 extern NoFsStorage _noFsStorage;
 extern FileUIDGenerator _fileUidGenerator;
 static CDCProtocolTransceiver* g_transceiverInstance = nullptr;
@@ -180,13 +183,17 @@ void CDCProtocolTransceiver::ParseBuffer() {
                     }
                 } break;
 
-                // 4. Запрос на чтение конфигураций из Flash МК: [0xAA, 0xBB, 0x06]
+                // 4. Вход в каталог Flash [0xAA, 0xBB, 0x06] или команда веб-пульта [0xAA, 0xBB, cmd, argH, argL, 0x06]
                 case 0xBB: {
-                    if (rxBuffer[2] == EndByte) {
+                    if (rxBuffer.size() == 3 && rxBuffer[2] == EndByte) {
                         _catalogNextSlotIndex = 0;
                         _noFsStorage.PrepareFilesSlotData();
                         SetCurrentReceiveMode(UPLOAD_CATALOG);
                         EnqueueAck(true);
+                    } else if (rxBuffer.size() >= 6 && rxBuffer[5] == EndByte) {
+                        uint8_t  webCmd = rxBuffer[2];
+                        uint16_t webArg = (static_cast<uint16_t>(rxBuffer[3]) << 8) | rxBuffer[4];
+                        _lcdExplorer.ExecuteRemoteWebCmd(webCmd, webArg);
                     } else {
                         EnqueueAck(false);
                     }

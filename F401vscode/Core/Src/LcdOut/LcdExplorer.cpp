@@ -1518,3 +1518,45 @@ void LcdExplorer::RenderVisibleMonitorCards() {
         }
     }
 }
+
+void LcdExplorer::ExecuteRemoteWebCmd(uint8_t cmd, uint16_t arg) {
+    if (!_arbiter) return;
+
+    switch (cmd) {
+        case 0x01: { // Загрузка слота по индексу arg
+            uint8_t count = _noFsStorage.GetNumberOfUids();
+            if (arg < count) {
+                _selectedSlotIndex = static_cast<uint8_t>(arg);
+                uint32_t uid = _noFsStorage.GetFileUids().at(_selectedSlotIndex);
+                if (_arbiter->LoadConfigFromStorage(_noFsStorage, uid)) {
+                    _selectedPidIndex = 0;
+                    _pidScrollOffset = 0;
+                    _isConfigDirty = false;
+                    _lcdStateMachine->SetState(LcdOutState::SlotDetailsView);
+                    _needRedraw = true;
+                }
+            }
+        } break;
+
+        case 0x02: { // Вброс кода ошибки DTC (arg = 16-битный код, напр. 0x0301)
+            if (_arbiter->AddDtc(arg)) {
+                _needRedraw = true;
+            }
+        } break;
+
+        case 0x03: { // Сброс всех ошибок DTC
+            _arbiter->ClearAllDtcs();
+            _needRedraw = true;
+        } break;
+
+        case 0x04: { // Пауза / Старт динамики
+            if (_arbiter->HasDynamicPids()) {
+                _arbiter->SetDynamicEnabled(!_arbiter->IsDynamicEnabled());
+                _needRedraw = true;
+            }
+        } break;
+
+        default:
+            break;
+    }
+}

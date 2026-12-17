@@ -76,8 +76,10 @@ void Elm327BleRespondent::Step() {
             uint8_t expectedLen = 64;
             if (_studioBinLen >= 2) {
                 uint8_t cmd = _studioBinBuf[1];
-                if (_studioBinBuf[0] == 0xAA && (cmd == 0x00 || cmd == 0xFF || cmd == 0xBB || cmd == 0xB1)) {
+                if (_studioBinBuf[0] == 0xAA && (cmd == 0x00 || cmd == 0xFF || cmd == 0xB1)) {
                     expectedLen = 3;
+                } else if (_studioBinBuf[0] == 0xAA && cmd == 0xBB) {
+                    expectedLen = (_studioBinLen >= 3 && _studioBinBuf[2] == 0x06) ? 3 : 6;
                 } else if (_studioBinBuf[0] == 0xAA && (cmd == 0xB2 || cmd == 0xB3)) {
                     expectedLen = 5;
                 } else if (_studioBinBuf[0] == 0xAA && cmd == 0xCC) {
