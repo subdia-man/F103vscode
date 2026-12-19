@@ -26,6 +26,8 @@ void CDCProtocolTransceiver::PushToRxQueue(const uint8_t* data, uint32_t len) {
         return;
     }
 
+    _activeChannel = CHANNEL_USB;
+
     uint32_t copyLen = (len > MaxPacketSize) ? MaxPacketSize : len;
     PacketBuffer packet;
     packet.resize(copyLen);
@@ -375,6 +377,19 @@ bool CDCProtocolTransceiver::OnFlashReadChunk(uint32_t offset, uint8_t* outData,
 }
 
 void CDCProtocolTransceiver::PushToRxQueueFromUart(const uint8_t* data, uint32_t len) {
+    if (data == nullptr || len == 0) {
+        return;
+    }
     _activeChannel = CHANNEL_UART;
-    PushToRxQueue(data, len);
+
+    uint32_t copyLen = (len > MaxPacketSize) ? MaxPacketSize : len;
+    PacketBuffer packet;
+    packet.resize(copyLen);
+    std::memcpy(packet.data(), data, copyLen);
+
+    taskENTER_CRITICAL();
+    if (!_rxQueue.full()) {
+        _rxQueue.push(packet);
+    }
+    taskEXIT_CRITICAL();
 }
