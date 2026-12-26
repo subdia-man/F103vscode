@@ -259,44 +259,50 @@ void NoFsStorage::CloseReadSession(ReadSession_t* session) {
 
 int8_t NoFsStorage::DeleteRecord(uint32_t uid) {
 	uint32_t uidsCount = GetNumberOfUids();
-	uint8_t slotIndex = GetIndexOfUid(uid);
-	//start new delete session and define file's data: start address, file size, start and end sectors
-	_deleteSession = StartNewDeleteSession(uid);
-	if(_deleteSession.startAddress == 0 || _deleteSession.startSector == 0 || _deleteSession.endSector == 0 ||
-		_deleteSession.recordSize == 0) {
+	if (uid == 0 || uidsCount == 0) {
 		return RES_FAIL;
 	}
-	//then erase all sectors related to the file being deleted
-	for (uint16_t i = _deleteSession.startSector; i < _deleteSession.endSector; i++) {
-		_flashDevice.W25QxxEraseSector(i);
+	uint8_t slotIndex = GetIndexOfUid(uid);
+	if (slotIndex >= uidsCount || _fileStorageInfo.fUIDs.at(slotIndex) != uid) {
+		return RES_FAIL;
 	}
-	//zero all fields at the storage info related to this file
-	_fileStorageInfo.fAddresses.at(_deleteSession.currentRecordIndex) = 0;
-	_fileStorageInfo.fSizes.at(_deleteSession.currentRecordIndex) = 0;
-	_fileStorageInfo.fUIDs.at(_deleteSession.currentRecordIndex) = 0;
-	if (_fileStorageInfo.memoryRecordedVolume > 0) {
+
+	_deleteSession = StartNewDeleteSession(uid);
+
+	// Стираем сектора Flash только если у записи валидные адрес и размер
+	if (_deleteSession.startAddress != 0 && _deleteSession.startSector != 0 &&
+		_deleteSession.endSector > _deleteSession.startSector && _deleteSession.recordSize != 0) {
+		for (uint16_t i = _deleteSession.startSector; i < _deleteSession.endSector; i++) {
+			_flashDevice.W25QxxEraseSector(i);
+		}
+	}
+
+	// Вычитаем размер из общего объёма (с защитой от переполнения беззнакового uint32_t!)
+	if (_fileStorageInfo.memoryRecordedVolume >= _deleteSession.recordSize) {
 		_fileStorageInfo.memoryRecordedVolume -= _deleteSession.recordSize;
+	} else {
+		_fileStorageInfo.memoryRecordedVolume = 0;
 	}
 
-	//offset of all arrays containing information about the stored files!
+	// Сдвигаем массивы информации о файлах
 	for (uint32_t i = slotIndex; i + 1 < uidsCount; ++i) {
-    	_fileStorageInfo.fUIDs.at(i) = _fileStorageInfo.fUIDs.at(i+1);
-    	_fileStorageInfo.fAddresses.at(i) = _fileStorageInfo.fAddresses.at(i+1);
-    	_fileStorageInfo.fSizes.at(i)  = _fileStorageInfo.fSizes.at(i+1);
+		_fileStorageInfo.fUIDs.at(i)      = _fileStorageInfo.fUIDs.at(i + 1);
+		_fileStorageInfo.fAddresses.at(i) = _fileStorageInfo.fAddresses.at(i + 1);
+		_fileStorageInfo.fSizes.at(i)     = _fileStorageInfo.fSizes.at(i + 1);
 	}
 
-	// zeroing cell on the tail (on position uidsCount - 1)
+	// Обнуляем хвост
 	uint32_t lastIdx = uidsCount - 1;
-	_fileStorageInfo.fUIDs.at(lastIdx) = 0;
+	_fileStorageInfo.fUIDs.at(lastIdx)      = 0;
 	_fileStorageInfo.fAddresses.at(lastIdx) = 0;
-	_fileStorageInfo.fSizes.at(lastIdx) = 0;
-	//renew info about files number
+	_fileStorageInfo.fSizes.at(lastIdx)     = 0;
+
 	_fileStorageInfo.filesNumber = GetNumberOfUids();
-	//store renewed storage info
 	WriteStorageInfo(&_fileStorageInfo);
 	ResetDeleteSession(&_deleteSession);
+
 	if (_onStorageUpdatedCb.is_valid()) {
-    	_onStorageUpdatedCb();
+		_onStorageUpdatedCb();
 	}
 	return RES_OK;
 }

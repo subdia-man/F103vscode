@@ -133,7 +133,7 @@ void Elm327BleRespondent::Step() {
     }
 
     // Страховка: сброс незавершённого бинарного кадра Studio при обрыве пакета (> 15 мс тишины)
-    if (_receivingStudioFrame && (now - _lastStudioByteTick) >= 15) {
+    if (_receivingStudioFrame && (now - _lastStudioByteTick) >= 150) {
         _receivingStudioFrame = false;
         _studioBinLen = 0;
     }

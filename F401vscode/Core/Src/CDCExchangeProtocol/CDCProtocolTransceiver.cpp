@@ -200,6 +200,16 @@ void CDCProtocolTransceiver::ParseBuffer() {
                         EnqueueAck(false);
                     }
                 } break;
+                // 5. Удаление слота во Flash из основного режима: [0xAA, 0xB3, SlotH, SlotL, 0x06]
+                case 0xB3: {
+                    if (rxBuffer.size() >= 5 && rxBuffer[4] == EndByte) {
+                        uint16_t selectedSlot = (static_cast<uint16_t>(rxBuffer[2]) << 8) | rxBuffer[3];
+                        bool deleted = OnFlashDeleteSlot(selectedSlot);
+                        EnqueueAck(deleted);
+                    } else {
+                        EnqueueAck(false);
+                    }
+                } break;
 
                 default: {
                     EnqueueAck(false);
