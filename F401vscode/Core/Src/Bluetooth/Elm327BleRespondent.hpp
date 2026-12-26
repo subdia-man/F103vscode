@@ -8,6 +8,7 @@
 #include "ObdIIProtocolArbiter.hpp"
 #include "etl/circular_buffer.h"
 
+static constexpr uint8_t  RX_QUEUE_SIZE = 128;
 extern UART_HandleTypeDef huart1;
 
 class Elm327BleRespondent : public IOBDIIInterfaceRespondent {
@@ -30,7 +31,7 @@ public:
     bool IsConnected() const { return _isConnected; }
 
 private:
-    static constexpr uint8_t  RX_QUEUE_SIZE       = 128;
+    static constexpr uint16_t  RX_QUEUE_SIZE       = 512;
     static constexpr uint8_t  CMD_BUF_SIZE        = 48;
     static constexpr uint32_t SESSION_TIMEOUT_MS  = 8000; // Таймаут неактивности CarScanner/Torque (8 сек)
 

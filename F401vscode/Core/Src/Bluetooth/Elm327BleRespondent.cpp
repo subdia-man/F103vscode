@@ -60,8 +60,9 @@ void Elm327BleRespondent::Step() {
         uint8_t b = _rxQueue.front();
         _rxQueue.pop();
 
-        // 1. Если начался бинарный кадр ECU Emulator Studio (стартовый байт 0xAA)
-        if (!_receivingStudioFrame && _cmdLen == 0 && b == 0xAA) {
+                // 1. Если начался бинарный кадр ECU Emulator Studio (стартовый байт 0xAA)
+        if (!_receivingStudioFrame && b == 0xAA) {
+            _cmdLen = 0; // Сбрасываем возможный обрывок фоновой команды ELM327
             _receivingStudioFrame = true;
             _studioBinLen = 0;
         }
@@ -74,15 +75,18 @@ void Elm327BleRespondent::Step() {
 
             // Определяем ожидаемую длину бинарного кадра Studio
             uint8_t expectedLen = 64;
-            if (_studioBinLen >= 2) {
+            if (_studioBinLen >= 2 && _studioBinBuf[0] == 0xAA) {
                 uint8_t cmd = _studioBinBuf[1];
-                if (_studioBinBuf[0] == 0xAA && (cmd == 0x00 || cmd == 0xFF || cmd == 0xB1)) {
+                if (cmd == 0xFF || cmd == 0xB1) {
                     expectedLen = 3;
-                } else if (_studioBinBuf[0] == 0xAA && cmd == 0xBB) {
+                } else if (cmd == 0x00) {
+                    // 3 байта только если это [0xAA, 0x00, 0x06] (ping), иначе это 64-байтовый пакет данных #0..#255!
+                    expectedLen = (_studioBinLen >= 3 && _studioBinBuf[2] == 0x06) ? 3 : 64;
+                } else if (cmd == 0xBB) {
                     expectedLen = (_studioBinLen >= 3 && _studioBinBuf[2] == 0x06) ? 3 : 6;
-                } else if (_studioBinBuf[0] == 0xAA && (cmd == 0xB2 || cmd == 0xB3)) {
+                } else if (cmd == 0xB2 || cmd == 0xB3) {
                     expectedLen = 5;
-                } else if (_studioBinBuf[0] == 0xAA && cmd == 0xCC) {
+                } else if (cmd == 0xCC) {
                     expectedLen = 8;
                 }
             }
