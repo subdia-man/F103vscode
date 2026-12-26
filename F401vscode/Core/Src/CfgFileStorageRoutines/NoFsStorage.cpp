@@ -73,66 +73,44 @@ int8_t NoFsStorage::WriteStorageInfo(StorageStruct_t* info) {
 
 int8_t NoFsStorage::StartNewCfgRecord(uint32_t uid, uint16_t cfgRecordSize) {
 	_recordSession = StartNewRecordSession(uid, cfgRecordSize);
-	return RES_OK;
+	return _recordSession.isOpened ? RES_OK : RES_FAIL;
 }
 
 int8_t NoFsStorage::WriteCfgRecordNextPart(uint8_t* data, size_t size) {
-	if (!_recordSession.isOpened) {
+	if (!_recordSession.isOpened || data == nullptr || size == 0) {
 		return RES_FAIL;
 	}
-	
-	//if size bigger than remaining size of last page, finish writing it
-	uint16_t pageRemainingSize = _flashDeviceInfo.PageSize - _recordSession.currentPageOffset;
-	if(size > pageRemainingSize) {
-	_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, pageRemainingSize);
-	size -= pageRemainingSize;
-	data += pageRemainingSize;
-	_recordSession.currentAddress += pageRemainingSize;
-	_recordSession.currentPage++;
-	_recordSession.currentPageOffset = 0;
-	_recordSession.writtenBytes += pageRemainingSize;
 
-	uint8_t iterations = (size / _flashDeviceInfo.PageSize);
-		if(size % _flashDeviceInfo.PageSize != 0) {
-			iterations++;
-		}
-		for (uint8_t i = 0; i < iterations; i++) { // <-- также убери +1, иначе лишняя итерация!
-			uint16_t bytesToWrite = (size >= _flashDeviceInfo.PageSize) ? _flashDeviceInfo.PageSize : size;
-			_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, 0, bytesToWrite);
+	// Защита от записи сверх заявленного размера файла
+	if (_recordSession.writtenBytes + size > _recordSession.toBeWrittenBytes) {
+		size = _recordSession.toBeWrittenBytes - _recordSession.writtenBytes;
+	}
 
-			if(size >= _flashDeviceInfo.PageSize) {
-				_recordSession.currentPage++;
-				_recordSession.currentPageOffset = 0;
-			} else {
-				_recordSession.currentPageOffset = bytesToWrite;
-			}
-			size -= bytesToWrite;
-			data += bytesToWrite;
-			_recordSession.currentAddress += bytesToWrite;
-			_recordSession.writtenBytes += bytesToWrite;
+	while (size > 0) {
+		uint16_t pageRemaining = _flashDeviceInfo.PageSize - _recordSession.currentPageOffset;
+		uint16_t chunk = (size < pageRemaining) ? static_cast<uint16_t>(size) : pageRemaining;
+
+		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, chunk);
+
+		data += chunk;
+		size -= chunk;
+		_recordSession.currentAddress += chunk;
+		_recordSession.currentPageOffset += chunk;
+		_recordSession.writtenBytes += chunk;
+
+		if (_recordSession.currentPageOffset >= _flashDeviceInfo.PageSize) {
+			_recordSession.currentPage++;
+			_recordSession.currentPageOffset = 0;
 		}
-	} else if (size == pageRemainingSize) {
-		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, size);
-		_recordSession.currentAddress += size;
-		_recordSession.currentPage++;
-		_recordSession.currentPageOffset = 0;
-		_recordSession.writtenBytes += size;
-	} else {
-		_flashDevice.W25QxxWritePage(data, _recordSession.currentPage, _recordSession.currentPageOffset, size);
-		_recordSession.currentAddress += size;
-		_recordSession.currentPageOffset += size;
-		_recordSession.writtenBytes += size;
 	}
 
 	uint8_t pagesAtSector = (_flashDeviceInfo.SectorSize / _flashDeviceInfo.PageSize);
-
 	_recordSession.currentSector = (_recordSession.currentPage / pagesAtSector);
 	if (_recordSession.currentPage % pagesAtSector) {
 		_recordSession.currentSector++;
 	}
 
-	//if written = toBeWritten close session and update values in the structures
-	if(_recordSession.writtenBytes == _recordSession.toBeWrittenBytes) {
+	if (_recordSession.writtenBytes >= _recordSession.toBeWrittenBytes) {
 		CloseRecordSession(&_recordSession);
 	}
 	return RES_OK;
@@ -142,34 +120,44 @@ RecordSession_t NoFsStorage::StartNewRecordSession(uint32_t uid, uint16_t cfgRec
 	RecordSession_t session;
 	ResetRecordSession(&session);
 
+	// Проверяем, есть ли свободный слот в таблице каталога
+	int freeSlotIdx = -1;
+	for (uint8_t i = 0; i < _fileStorageInfo.fUIDs.size(); i++) {
+		if (_fileStorageInfo.fUIDs.at(i) == 0) {
+			freeSlotIdx = i;
+			break;
+		}
+	}
+	if (freeSlotIdx < 0) {
+		return session; // session.isOpened == false -> запись не начнётся
+	}
+
 	uint16_t neededSectors = (cfgRecordSize / _flashDeviceInfo.SectorSize);
-	if(cfgRecordSize % _flashDeviceInfo.SectorSize) {
+	if (cfgRecordSize % _flashDeviceInfo.SectorSize) {
 		neededSectors++;
 	}
-	//determine new start sector
-	for(uint16_t i = RECORDS_START_SECTOR; i < _flashDeviceInfo.SectorCount; i++) {
-		if(_flashDevice.W25QxxIsEmptySector(i, 0) & isEmptySectorsEnoughForRecord((i * _flashDeviceInfo.SectorSize), 
-																					neededSectors)) {
+
+	// Ищем свободные подряд идущие сектора во Flash
+	bool foundSector = false;
+	for (uint16_t i = RECORDS_START_SECTOR; i < _flashDeviceInfo.SectorCount; i++) {
+		if (_flashDevice.W25QxxIsEmptySector(i, 0) &&
+			isEmptySectorsEnoughForRecord((i * _flashDeviceInfo.SectorSize), neededSectors)) {
 			session.currentSector = i;
+			foundSector = true;
 			break;
 		}
 	}
+	if (!foundSector) {
+		return session; // Нет свободных секторов
+	}
 
-	uint8_t pagesAtSector = (_flashDeviceInfo.SectorSize/_flashDeviceInfo.PageSize);
+	uint8_t pagesAtSector = (_flashDeviceInfo.SectorSize / _flashDeviceInfo.PageSize);
 	session.currentPage = (session.currentSector * pagesAtSector);
-	//calculate start address disregarding the offset inside previous (not empty) page
-	session.startAddress = session.currentAddress = 
-											_flashDeviceInfo.PageSize * session.currentPage;
+	session.startAddress = session.currentAddress = _flashDeviceInfo.PageSize * session.currentPage;
 	session.toBeWrittenBytes = cfgRecordSize;
-	session.isOpened = true; //open session
-
-	for (uint8_t i = 0; i < _fileStorageInfo.fUIDs.size(); i++) {
-		if(_fileStorageInfo.fUIDs.at(i) == 0) {
-			session.currentRecordIndex = i;
-			_fileStorageInfo.fUIDs.at(i) = uid;
-			break;
-		}
-	}
+	session.currentRecordIndex = static_cast<uint8_t>(freeSlotIdx);
+	session.uid = uid; // Храним UID только в RAM-сессии до полного завершения записи!
+	session.isOpened = true;
 
 	return session;
 }
@@ -190,24 +178,29 @@ void NoFsStorage::ResetRecordSession(RecordSession_t* session) {
 }
 
 void NoFsStorage::CloseRecordSession(RecordSession_t* session) {
-	//update storage info structure
-	_fileStorageInfo.memoryRecordedVolume += session->writtenBytes;
-	_fileStorageInfo.filesNumber ++;
-	for(uint8_t i = 0; i < _fileStorageInfo.fAddresses.size(); i++) {
-		if (!_fileStorageInfo.fAddresses.at(i)) {
+	if (!session || !session->isOpened || session->uid == 0) {
+		return;
+	}
+
+	// Атомарно фиксируем UID, адрес и размер в таблице каталога только после приёма всех байт
+	for (uint8_t i = 0; i < _fileStorageInfo.fUIDs.size(); i++) {
+		if (_fileStorageInfo.fUIDs.at(i) == 0) {
+			_fileStorageInfo.fUIDs.at(i)      = session->uid;
 			_fileStorageInfo.fAddresses.at(i) = session->startAddress;
-			_fileStorageInfo.fSizes.at(i) = session->writtenBytes;
+			_fileStorageInfo.fSizes.at(i)     = session->writtenBytes;
 			break;
 		}
 	}
-	//save storage info
+
+	_fileStorageInfo.memoryRecordedVolume += session->writtenBytes;
+	_fileStorageInfo.filesNumber = GetNumberOfUids();
+
 	WriteStorageInfo(&_fileStorageInfo);
-	//reset session
 	ResetRecordSession(session);
+
 	if (_onStorageUpdatedCb.is_valid()) {
-    	_onStorageUpdatedCb();
+		_onStorageUpdatedCb();
 	}
-	return;
 }
 
 uint16_t NoFsStorage::StartNewCfgRead(uint32_t uid) {

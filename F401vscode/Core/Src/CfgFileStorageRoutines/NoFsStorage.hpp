@@ -36,6 +36,7 @@ typedef struct __attribute__((packed)) {
 } StorageStruct_t;
 
 typedef struct {
+	uint32_t uid;
 	uint8_t currentRecordIndex;
 	uint32_t startAddress;
 	uint32_t currentAddress;
