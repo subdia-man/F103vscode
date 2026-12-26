@@ -150,7 +150,11 @@ RecordSession_t NoFsStorage::StartNewRecordSession(uint32_t uid, uint16_t cfgRec
 	if (!foundSector) {
 		return session; // Нет свободных секторов
 	}
-
+	// Стираем выделенные сектора перед записью, чтобы исключить наложение на старые биты
+	for (uint16_t s = session.currentSector; s < session.currentSector + neededSectors; s++) {
+		_flashDevice.W25QxxEraseSector(s);
+	}
+	
 	uint8_t pagesAtSector = (_flashDeviceInfo.SectorSize / _flashDeviceInfo.PageSize);
 	session.currentPage = (session.currentSector * pagesAtSector);
 	session.startAddress = session.currentAddress = _flashDeviceInfo.PageSize * session.currentPage;
@@ -182,14 +186,11 @@ void NoFsStorage::CloseRecordSession(RecordSession_t* session) {
 		return;
 	}
 
-	// Атомарно фиксируем UID, адрес и размер в таблице каталога только после приёма всех байт
-	for (uint8_t i = 0; i < _fileStorageInfo.fUIDs.size(); i++) {
-		if (_fileStorageInfo.fUIDs.at(i) == 0) {
-			_fileStorageInfo.fUIDs.at(i)      = session->uid;
-			_fileStorageInfo.fAddresses.at(i) = session->startAddress;
-			_fileStorageInfo.fSizes.at(i)     = session->writtenBytes;
-			break;
-		}
+	uint8_t idx = session->currentRecordIndex;
+	if (idx < _fileStorageInfo.fUIDs.size()) {
+		_fileStorageInfo.fUIDs.at(idx)      = session->uid;
+		_fileStorageInfo.fAddresses.at(idx) = session->startAddress;
+		_fileStorageInfo.fSizes.at(idx)     = session->writtenBytes;
 	}
 
 	_fileStorageInfo.memoryRecordedVolume += session->writtenBytes;

@@ -40,7 +40,7 @@ typedef struct {
 	uint8_t currentRecordIndex;
 	uint32_t startAddress;
 	uint32_t currentAddress;
-	uint8_t currentPageOffset;
+	uint16_t currentPageOffset;
 	uint16_t currentPage;
 	uint16_t currentSector;
 	uint16_t writtenBytes;

@@ -128,22 +128,22 @@ void LcdExplorer::RenderVisibleSlotCards() {
     }
 
     uint32_t activeUid = _arbiter ? _arbiter->GetActiveUid() : 0;
-	uint8_t visibleCount = ((count - _scrollOffset) > 5) ? 5 : (count - _scrollOffset);
-	for (uint8_t i = 0; i < visibleCount; i++) {
-		uint8_t realSlotIdx = _scrollOffset + i;
-		uint32_t uid = _noFsStorage.GetFileUids().at(realSlotIdx);
-		bool isSelected = (realSlotIdx == _selectedSlotIndex);
-		bool isLoaded   = (activeUid != 0 && uid == activeUid);
+    uint8_t visibleCount = ((count - _scrollOffset) > 5) ? 5 : (count - _scrollOffset);
+    for (uint8_t i = 0; i < visibleCount; i++) {
+        uint8_t realSlotIdx = _scrollOffset + i;
+        uint32_t uid = _noFsStorage.GetFileUids().at(realSlotIdx);
+        bool isSelected = (realSlotIdx == _selectedSlotIndex);
+        bool isLoaded   = (activeUid != 0 && uid == activeUid);
 
-		_ButtonDrawerAnimator.DrawSlotCard(
-			i,
-			realSlotIdx + 1,
-			GetCarNameAndModel(realSlotIdx),
-			uid,
-			isSelected,
-			isLoaded
-		);
-	}
+        _ButtonDrawerAnimator.DrawSlotCard(
+            i,
+            realSlotIdx + 1,
+            GetCarNameAndModel(realSlotIdx),
+            uid,
+            isSelected,
+            isLoaded
+        );
+    }
 }
 
 void LcdExplorer::HandleKeyEvent(Button key) {

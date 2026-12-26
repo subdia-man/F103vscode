@@ -244,12 +244,12 @@ void W25Q128Driver::W25QxxEraseSector(uint32_t SectorAddr) {
   W25QxxWriteEnable();
 
   CS_LOW();
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   W25QxxSpi(W25_SECTOR_ERASE);
   W25QxxSpi((SectorAddr >> 16) & 0xFF);
   W25QxxSpi((SectorAddr >> 8) & 0xFF);
   W25QxxSpi(SectorAddr & 0xFF);
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   CS_HIGH();
 
   W25QxxWaitForWriteEnd();
@@ -321,16 +321,15 @@ uint8_t W25Q128Driver::W25QxxIsEmptyPage(uint32_t Page_Address, uint32_t OffsetI
   WorkAddress = (OffsetInByte + Page_Address * w25qxx.PageSize);
 
   CS_LOW();
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   W25QxxSpi(W25_READ);
 
   W25QxxSpi((WorkAddress >> 16) & 0xFF);
   W25QxxSpi((WorkAddress >> 8) & 0xFF);
   W25QxxSpi(WorkAddress & 0xFF);
-  W25QxxSpi(0);
 
   HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, size, 100);
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   CS_HIGH();
 
   for(uint16_t i = 0; i < size; i++) {
@@ -375,19 +374,17 @@ uint8_t W25Q128Driver::W25QxxIsEmptySector(uint32_t Sector_Address, uint32_t Off
 
   for(uint16_t i = 0; i < count_cycle; i++) {
     CS_LOW();
-    W25QxxDelay(2);
+    W25QxxDelay(1);
     W25QxxSpi(W25_READ);
     
     W25QxxSpi((WorkAddress >> 16) & 0xFF);
     W25QxxSpi((WorkAddress >> 8) & 0xFF);
     W25QxxSpi(WorkAddress & 0xFF);
 
-    W25QxxSpi(0);
-
     if(size < 256) s_buf = size;
 
     HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, s_buf, 100);
-    W25QxxDelay(2);
+    W25QxxDelay(1);
     CS_HIGH();
 
     for(uint16_t i = 0; i < s_buf; i++) {
@@ -437,19 +434,17 @@ uint8_t W25Q128Driver::W25QxxIsEmptyBlock(uint32_t Block_Address, uint32_t Offse
 
   for(uint16_t i = 0; i < count_cycle; i++) {
     CS_LOW();
-    W25QxxDelay(2);
+    W25QxxDelay(1);
     W25QxxSpi(W25_READ);
 
     W25QxxSpi((WorkAddress >> 16) & 0xFF);
     W25QxxSpi((WorkAddress >> 8) & 0xFF);
     W25QxxSpi(WorkAddress & 0xFF);
 
-    W25QxxSpi(0);
-
     if(size < 256) s_buf = size;
 
     HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, s_buf, 100);
-    W25QxxDelay(2);
+    W25QxxDelay(1);
     CS_HIGH();
 
     for(uint16_t i = 0; i < s_buf; i++) {
@@ -512,7 +507,7 @@ void W25Q128Driver::W25QxxWritePage(uint8_t *pBuffer, uint32_t Page_Address, uin
   W25QxxWriteEnable();
 
   CS_LOW();
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   W25QxxSpi(W25_PAGE_PROGRAMM);
 
   Page_Address = (Page_Address * w25qxx.PageSize) + OffsetInByte;
@@ -521,8 +516,11 @@ void W25Q128Driver::W25QxxWritePage(uint8_t *pBuffer, uint32_t Page_Address, uin
   W25QxxSpi((Page_Address >> 8) & 0xFF);
   W25QxxSpi(Page_Address & 0xFF);
 
-  HAL_SPI_Transmit(W25QXX_SPI_PTR, pBuffer, NumByteToWrite_up_to_PageSize, 100);
-  W25QxxDelay(2);
+  //HAL_SPI_Transmit(W25QXX_SPI_PTR, pBuffer, NumByteToWrite_up_to_PageSize, 100);
+  for (uint32_t i = 0; i < NumByteToWrite_up_to_PageSize; i++) {
+    W25QxxSpi(pBuffer[i]);
+  }
+  W25QxxDelay(1);
   CS_HIGH();
 
   W25QxxWaitForWriteEnd();
@@ -593,16 +591,15 @@ void W25Q128Driver::W25QxxReadByte(uint8_t *pBuffer, uint32_t Bytes_Address) {
   w25qxx.Lock=1;
 
   CS_LOW();
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   W25QxxSpi(W25_READ);
 
   W25QxxSpi((Bytes_Address >> 16) & 0xFF);
   W25QxxSpi((Bytes_Address >> 8) & 0xFF);
   W25QxxSpi(Bytes_Address & 0xFF);
-  W25QxxSpi(0);
 
   *pBuffer = W25QxxSpi(W25QXX_DUMMY_BYTE);
-  W25QxxDelay(2);
+  W25QxxDelay(1);
   CS_HIGH();
 
   w25qxx.Lock = 0;
@@ -623,7 +620,10 @@ void W25Q128Driver::W25QxxReadBytes(uint8_t* pBuffer, uint32_t ReadAddr, uint32_
   W25QxxSpi((ReadAddr >> 8) & 0xFF);
   W25QxxSpi(ReadAddr & 0xFF);
 
-  HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, NumByteToRead, 2000);
+  // HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, NumByteToRead, 2000);
+  for (uint32_t i = 0; i < NumByteToRead; i++) {
+    pBuffer[i] = W25QxxSpi(W25QXX_DUMMY_BYTE);
+  }
   W25QxxDelay(2);
   CS_HIGH();
 
@@ -655,9 +655,10 @@ void W25Q128Driver::W25QxxReadPage(uint8_t *pBuffer, uint32_t Page_Address, uint
   W25QxxSpi((Page_Address >> 8) & 0xFF);
   W25QxxSpi(Page_Address & 0xFF);
 
-  //W25QxxSpi(0);
-
-  HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, NumByteToRead_up_to_PageSize, 100);
+  //HAL_SPI_Receive(W25QXX_SPI_PTR, pBuffer, NumByteToRead_up_to_PageSize, 100);
+  for (uint32_t i = 0; i < NumByteToRead_up_to_PageSize; i++) {
+    pBuffer[i] = W25QxxSpi(W25QXX_DUMMY_BYTE);
+  }
   W25QxxDelay(2);
   CS_HIGH();
 
