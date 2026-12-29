@@ -6,13 +6,22 @@
 extern CDCProtocolTransceiver _cdcProtocolTransceiver;
 
 void Elm327BleRespondent::Init() {
+    taskENTER_CRITICAL();
     _rxQueue.clear();
+    taskEXIT_CRITICAL();
+
     _cmdLen = 0;
+    _cmdOverflow = false;
     _isConnected = false;
     _echoEnabled = true;
     _linefeedEnabled = false;
     _spacesEnabled = true;
     _headersEnabled = false;
+
+    _spamTokens = SPAM_MAX_TOKENS;
+    _lastTokenTick = HAL_GetTick();
+    _rxOverflowDropped = 0;
+    _spamBlockedCount = 0;
 
     if (_arbiter && _arbiter->GetActiveEntriesCount() == 0) {
         _arbiter->InitDefault();
@@ -26,23 +35,51 @@ void Elm327BleRespondent::StartUartRxIt() {
 }
 
 void Elm327BleRespondent::OnUartRxCompleteFromIsr() {
+    UBaseType_t saved = taskENTER_CRITICAL_FROM_ISR();
     if (!_rxQueue.full()) {
         _rxQueue.push(_rxByteTmp);
+    } else {
+        // Кольцевой буфер полон (флуд) — отбрасываем лишний байт без зависания МК
+        _rxOverflowDropped++;
     }
+    taskEXIT_CRITICAL_FROM_ISR(saved);
+
     StartUartRxIt();
 }
 
 void Elm327BleRespondent::OnUartErrorFromIsr() {
     __HAL_UART_CLEAR_OREFLAG(&huart1);
     __HAL_UART_CLEAR_FEFLAG(&huart1);
+    __HAL_UART_CLEAR_NEFLAG(&huart1);
+    __HAL_UART_CLEAR_PEFLAG(&huart1);
     StartUartRxIt();
+}
+
+bool Elm327BleRespondent::ConsumeSpamToken(uint32_t nowTick) {
+    if (nowTick > _lastTokenTick) {
+        float dt = static_cast<float>(nowTick - _lastTokenTick) / 1000.0f;
+        _spamTokens += dt * SPAM_REFILL_PER_SEC;
+        if (_spamTokens > SPAM_MAX_TOKENS) {
+            _spamTokens = SPAM_MAX_TOKENS;
+        }
+        _lastTokenTick = nowTick;
+    }
+
+    if (_spamTokens >= 1.0f) {
+        _spamTokens -= 1.0f;
+        return true;
+    }
+
+    _spamBlockedCount++;
+    return false;
 }
 
 void Elm327BleRespondent::SendString(const char* str) {
     if (!str) return;
     uint16_t len = static_cast<uint16_t>(strlen(str));
     if (len > 0) {
-        HAL_UART_Transmit(&huart1, reinterpret_cast<uint8_t*>(const_cast<char*>(str)), len, 100);
+        // Уменьшаем таймаут до 30 мс, чтобы при сбое линии задача FreeRTOS не зависала
+        HAL_UART_Transmit(&huart1, reinterpret_cast<uint8_t*>(const_cast<char*>(str)), len, 30);
     }
 }
 
@@ -55,14 +92,29 @@ void Elm327BleRespondent::SendElmPrompt(const char* body) {
 
 void Elm327BleRespondent::Step() {
     uint32_t now = HAL_GetTick();
+    uint16_t processedThisStep = 0;
 
-    while (!_rxQueue.empty()) {
-        uint8_t b = _rxQueue.front();
-        _rxQueue.pop();
+    while (processedThisStep < MAX_BYTES_PER_STEP) {
+        uint8_t b = 0;
+        bool hasByte = false;
 
-                // 1. Если начался бинарный кадр ECU Emulator Studio (стартовый байт 0xAA)
+        taskENTER_CRITICAL();
+        if (!_rxQueue.empty()) {
+            b = _rxQueue.front();
+            _rxQueue.pop();
+            hasByte = true;
+        }
+        taskEXIT_CRITICAL();
+
+        if (!hasByte) {
+            break;
+        }
+        processedThisStep++;
+
+        // 1. Бинарный кадр ECU Emulator Studio / RF-Bridge (стартовый байт 0xAA)
         if (!_receivingStudioFrame && b == 0xAA) {
-            _cmdLen = 0; // Сбрасываем возможный обрывок фоновой команды ELM327
+            _cmdLen = 0;
+            _cmdOverflow = false;
             _receivingStudioFrame = true;
             _studioBinLen = 0;
         }
@@ -73,14 +125,12 @@ void Elm327BleRespondent::Step() {
                 _studioBinBuf[_studioBinLen++] = b;
             }
 
-            // Определяем ожидаемую длину бинарного кадра Studio
             uint8_t expectedLen = 64;
             if (_studioBinLen >= 2 && _studioBinBuf[0] == 0xAA) {
                 uint8_t cmd = _studioBinBuf[1];
                 if (cmd == 0xFF || cmd == 0xB1) {
                     expectedLen = 3;
                 } else if (cmd == 0x00) {
-                    // 3 байта только если это [0xAA, 0x00, 0x06] (ping), иначе это 64-байтовый пакет данных #0..#255!
                     expectedLen = (_studioBinLen >= 3 && _studioBinBuf[2] == 0x06) ? 3 : 64;
                 } else if (cmd == 0xBB) {
                     expectedLen = (_studioBinLen >= 3 && _studioBinBuf[2] == 0x06) ? 3 : 6;
@@ -99,15 +149,23 @@ void Elm327BleRespondent::Step() {
             continue;
         }
 
-        // 2. Иначе — стандартный текстовый протокол ELM327 (CarScanner / Torque)
+        // 2. Текстовый протокол ELM327 (CarScanner / Torque / Web-шлюз)
         char ch = static_cast<char>(b);
 
-        // Игнорируем \n, концом команды ELM327 всегда является \r (0x0D)
         if (ch == '\n') {
             continue;
         }
 
-        // Не отправляем эхо для фоновых запросов телеметрии RF-Bridge (начинающихся с '~')
+        // Если строка превысила буфер (флуд длинным мусором) — молча ждём \r без отправки эха
+        if (_cmdOverflow) {
+            if (ch == '\r') {
+                _cmdOverflow = false;
+                _cmdLen = 0;
+                SendElmPrompt("BUFFER FULL");
+            }
+            continue;
+        }
+
         bool isBgPollCmd = (_cmdLen == 0 && ch == '~') || (_cmdLen > 0 && _cmdBuf[0] == '~');
         if (_echoEnabled && !isBgPollCmd) {
             char echoStr[2] = { ch, '\0' };
@@ -118,12 +176,12 @@ void Elm327BleRespondent::Step() {
             _cmdBuf[_cmdLen] = '\0';
             if (_cmdLen > 0) {
                 if (_cmdBuf[0] == '~') {
-                    // Фоновый опрос телеметрии от RF-Bridge (не зажигаем индикатор BLE)
-                    ProcessCommandLine(_cmdBuf + 1);
+                    // Внутренний поллинг телеметрии от ESP32 (не ограничивается внешним антиспамом)
+                    ProcessCommandLine(_cmdBuf + 1, true);
                 } else {
                     _lastActivityTick = now;
                     _isConnected = true;
-                    ProcessCommandLine(_cmdBuf);
+                    ProcessCommandLine(_cmdBuf, false);
                 }
             } else {
                 SendElmPrompt("");
@@ -132,11 +190,14 @@ void Elm327BleRespondent::Step() {
         } else {
             if (_cmdLen < CMD_BUF_SIZE - 1) {
                 _cmdBuf[_cmdLen++] = ch;
+            } else {
+                // Защита от переполнения буфера длинной мусорной строкой
+                _cmdOverflow = true;
             }
         }
     }
 
-    // Страховка: сброс незавершённого бинарного кадра Studio при обрыве пакета (> 15 мс тишины)
+    // Страховка: сброс незавершённого бинарного кадра Studio при обрыве пакета (> 150 мс тишины)
     if (_receivingStudioFrame && (now - _lastStudioByteTick) >= 150) {
         _receivingStudioFrame = false;
         _studioBinLen = 0;
@@ -148,8 +209,7 @@ void Elm327BleRespondent::Step() {
     }
 }
 
-void Elm327BleRespondent::ProcessCommandLine(char* line) {
-    // Убираем пробелы и приводим к верхнему регистру для удобного разбора
+void Elm327BleRespondent::ProcessCommandLine(char* line, bool isInternalPoll) {
     char clean[CMD_BUF_SIZE];
     uint8_t j = 0;
     for (uint8_t i = 0; line[i] != '\0' && j < CMD_BUF_SIZE - 1; ++i) {
@@ -164,11 +224,15 @@ void Elm327BleRespondent::ProcessCommandLine(char* line) {
         return;
     }
 
-    // Если строка начинается с "AT" — это конфигурационная команда ELM327
+    // Проверка антиспама только для внешних команд (BLE / Wi-Fi / Web-гость)
+    if (!isInternalPoll && !ConsumeSpamToken(HAL_GetTick())) {
+        SendElmPrompt("BUSY");
+        return;
+    }
+
     if (clean[0] == 'A' && clean[1] == 'T') {
         HandleAtCommand(clean + 2);
     } else {
-        // Иначе это диагностический HEX-запрос OBD-II (например, "0100", "010C")
         HandleObdHexCommand(clean);
     }
 }
